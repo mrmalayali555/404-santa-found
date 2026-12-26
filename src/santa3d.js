@@ -1161,7 +1161,7 @@
       return V(gx * c + gz * sn, 1.98, 0.82 - gx * sn + gz * c);
     };
 
-    function updatePose({ mode, phase = 0, speed, t, dt, carol, arrived, lookTargetWorld, steerAngle = 0 }) {
+    function updatePose({ mode, phase = 0, speed, t, dt, carol, arrived, greetSleigh = false, lookTargetWorld, steerAngle = 0 }) {
       if (waveImpulse > 0) waveImpulse = Math.max(0, waveImpulse - dt);
       const cheer = carol || arrived || waveImpulse > 0 ? 1 : 0;
       const k = Math.max(0, Math.min(1, phase));
@@ -1412,19 +1412,27 @@
           l.boot.rotation.set(-step * 0.25, 0, 0);
         });
 
-        const waveActive = walkAmp === 0 || waveImpulse > 0 ? 1 : 0;
+        const waveActive = walkAmp === 0 || waveImpulse > 0 || greetSleigh ? 1 : 0;
+        const greetBounce = greetSleigh ? Math.abs(Math.sin(t * 4.2)) * 0.025 : 0;
+        bodyPivot.position.y += greetBounce;
         arms.forEach((a) => {
           if (a.s < 0) {
             // Held clearly outside Santa's fur coat hem with gravity-vertical sway!
-            const el = V(-0.68, 2.08, 0.04 - swing * 0.08);
-            const wr = V(-0.78, 2.02, 0.46 - swing * 0.1);
+            const el = greetSleigh ? V(-0.62, 2.08, 0.04) : V(-0.68, 2.08, 0.04 - swing * 0.08);
+            const wr = greetSleigh ? V(-0.68, 1.98, 0.36) : V(-0.78, 2.02, 0.46 - swing * 0.1);
             poseArm(a, wr, el, 1.6, true);
             lanternGroup.quaternion.copy(a.g.quaternion).invert();
-            lanternGroup.rotateX(swing * 0.12);
+            lanternGroup.rotateX(swing * 0.12 + (greetSleigh ? Math.sin(t * 3.2) * 0.06 : 0));
           } else {
-            const el = waveActive ? V(0.76, 2.65, -0.05) : V(0.58, 2.02, -0.15 + swing * 0.15);
+            const el = waveActive
+              ? greetSleigh
+                ? V(0.84, 2.94, 0.12)
+                : V(0.76, 2.65, -0.05)
+              : V(0.58, 2.02, -0.15 + swing * 0.15);
             const wr = waveActive
-              ? V(0.95 + Math.sin(t * 7.5) * 0.16, 3.22, 0.05)
+              ? greetSleigh
+                ? V(1.06 + Math.sin(t * 8.0) * 0.24, 3.64, 0.24)
+                : V(0.95 + Math.sin(t * 7.5) * 0.16, 3.22, 0.05)
               : V(0.62, 1.66, -0.02 + swing * 0.28);
             poseArm(a, wr, el, waveActive ? 0.15 : 0.6, false);
           }
@@ -1446,7 +1454,7 @@
       const activeExpr =
         forcedExpression !== "auto"
           ? forcedExpression
-          : waveImpulse > 0 || carol || joyPulse
+          : waveImpulse > 0 || carol || greetSleigh || joyPulse
           ? "laugh"
           : "smile";
 

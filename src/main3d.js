@@ -62,14 +62,16 @@
   const btnSnap = $("btn-snap");
   const minimapCtx = $("minimap").getContext("2d");
 
-  // Journey phases (seconds) — realistic 6-beat arrival, kickstand, swing-off & lantern unhook!
+  // Journey phases (seconds) — arrival, kickstand, swing-off, lantern unhook, sleigh/reindeer greeting, & home!
   const RIDE_END = 27.0;
   const BRAKE_DUR = 5.5;
-  const PARK_END = 29.8;     // curve smoothly into bay, brake dive, drop both boots onto cobblestones
-  const STAND_END = 31.6;    // kill switch, heel sweeps hinged stand down & clunks, lean Bullet gently onto pad
-  const DISMOUNT_END = 33.8; // shift weight, swing far leg high over saddle, plant boots cleanly beside Bullet
-  const PICKUP_END = 36.2;   // unhook glowing brass lantern from rear carrier & turn toward house steps
-  const WALK_END = 41.8;     // walk across cobblestones & climb porch steps as door opens inward
+  const PARK_END = 29.8;          // curve smoothly into bay, brake dive, drop both boots onto cobblestones
+  const STAND_END = 31.6;         // kill switch, heel sweeps hinged stand down & clunks, lean Bullet gently onto pad
+  const DISMOUNT_END = 33.8;      // shift weight, swing far leg high over saddle, plant boots cleanly beside Bullet
+  const PICKUP_END = 36.2;        // unhook glowing brass lantern from rear carrier & turn toward sleigh team
+  const WALK_TO_SLEIGH_END = 40.6;// walk across cobblestones toward the red-and-gold sleigh & 4 reindeer
+  const GREET_SLEIGH_END = 45.4;  // stop beside sleigh, look happily at the reindeer & wave enthusiastically!
+  const WALK_HOME_END = 50.4;     // walk back to house steps & climb porch as door opens inward
   const STOP_U = 0.965;
 
   let jt = 0;
@@ -83,6 +85,7 @@
   let hornFired = false;
   let engineStopFired = false;
   let standClunkFired = false;
+  let sleighGreetFired = false;
   let prevBikePos = null;
   let smoothSteer = 0;
   let smoothCarolVol = 0;
@@ -104,6 +107,9 @@
   // Exact standing spot beside Bullet's -X rear carrier hook (1.24m clear of centerline!)
   const dismountStartPos = bikeLocalToWorld(-1.24, 0.095, -0.58);
   const walkClearPos = world.houseGroup.localToWorld(V(-2.2, 0.095, 10.4));
+  const sleighVisitPos = world.houseGroup.localToWorld(V(8.6, 0.095, 7.6));
+  const sleighGreetTarget = world.houseGroup.localToWorld(V(15.4, 2.0, 5.4));
+  const porchApproachPos = world.houseGroup.localToWorld(V(4.2, 0.095, 8.6));
   const carrierHookWorld = bikeLocalToWorld(-0.44, 1.48, -1.04);
   const pickupFacingYaw = Math.atan2(carrierHookWorld.x - dismountStartPos.x, carrierHookWorld.z - dismountStartPos.z);
   const porchBasePos = world.houseGroup.localToWorld(V(0, 0.14, 7.6));
@@ -146,21 +152,25 @@
   function seekToNormalized(norm) {
     engineStopFired = false;
     standClunkFired = false;
+    sleighGreetFired = false;
     prevBikePos = null;
     smoothSteer = 0;
     if (norm <= 0.01) {
       jt = 0;
       lastU = 0;
       hornFired = false;
-    } else if (norm < 0.78) {
-      const presetU = norm < 0.12 ? 0.085 : norm < 0.28 ? 0.175 : norm < 0.45 ? 0.385 : (norm / 0.78) * 0.9;
+    } else if (norm < 0.72) {
+      const presetU = norm < 0.12 ? 0.085 : norm < 0.28 ? 0.175 : norm < 0.45 ? 0.385 : (norm / 0.72) * 0.9;
       jt = uToJt(presetU);
       lastU = roadU(jt);
-    } else if (norm < 0.92) {
+    } else if (norm < 0.85) {
       jt = RIDE_END - 0.1;
       lastU = roadU(jt);
+    } else if (norm < 0.96) {
+      jt = WALK_TO_SLEIGH_END + 0.15;
+      lastU = STOP_U;
     } else {
-      jt = WALK_END - 2.2;
+      jt = WALK_HOME_END + 0.5;
       lastU = STOP_U;
     }
     lastShot = -1;
@@ -314,8 +324,15 @@
       // Wide open courtyard view clearly showing hat below HUD + right arm grabbing upright brass lantern!
       return [21, world.houseGroup.localToWorld(V(1.6, 2.4, 9.6)), world.houseGroup.localToWorld(V(-4.2, 1.6, 11.8))];
     }
+    if (phaseName === "to_sleigh") {
+      return [22, world.houseGroup.localToWorld(V(2.0, 3.6, 22.8)), world.houseGroup.localToWorld(V(7.6, 2.0, 6.8))];
+    }
+    if (phaseName === "greet_sleigh") {
+      // Heartwarming shot framing Santa (left, face & high wave clearly visible!) + red-and-gold sleigh + all 4 reindeer looking back!
+      return [23, world.houseGroup.localToWorld(V(13.6, 3.1, 21.0)), world.houseGroup.localToWorld(V(13.2, 2.1, 6.0))];
+    }
     if (phaseName === "walk") {
-      return [17, world.houseGroup.localToWorld(V(-4.4, 4.5, 25.0)), world.houseGroup.localToWorld(V(-0.3, 3.6, 4.0))];
+      return [17, world.houseGroup.localToWorld(V(1.6, 4.6, 26.5)), world.houseGroup.localToWorld(V(3.2, 3.6, 4.0))];
     }
     if (phaseName === "home") {
       // Grand wide celebration shot: full cabin roof, chimney smoke, open foyer, Santa, elves, Bullet, sleigh & 4 reindeer!
@@ -350,8 +367,10 @@
   function updateHud(u, speedKmh, phaseName) {
     const activeStage =
       phaseName === "home"
+        ? 6
+        : phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk"
         ? 5
-        : phaseName === "walk" || phaseName === "pickup" || phaseName === "dismount" || phaseName === "stand" || phaseName === "park"
+        : phaseName === "pickup" || phaseName === "dismount" || phaseName === "stand" || phaseName === "park"
         ? 4
         : u > 0.32
         ? 3
@@ -364,14 +383,17 @@
     stageBtns.forEach((b, i) => b.classList.toggle("on", i <= activeStage));
     let progressPct = 0;
     if (phaseName === "home") progressPct = 100;
-    else if (phaseName !== "ride") progressPct = 80 + Math.min(20, ((jt - RIDE_END) / (WALK_END - RIDE_END)) * 20);
-    else if (u < 0.085) progressPct = (u / 0.085) * 20;
-    else if (u < 0.175) progressPct = 20 + ((u - 0.085) / 0.09) * 20;
-    else if (u < 0.385) progressPct = 40 + ((u - 0.175) / 0.21) * 20;
-    else progressPct = 60 + Math.min(20, ((u - 0.385) / (STOP_U - 0.385)) * 20);
+    else if (phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk") {
+      progressPct = 83.3 + Math.min(16.7, ((jt - PICKUP_END) / (WALK_HOME_END - PICKUP_END)) * 16.7);
+    } else if (phaseName !== "ride") {
+      progressPct = 66.7 + Math.min(16.6, ((jt - RIDE_END) / (PICKUP_END - RIDE_END)) * 16.6);
+    } else if (u < 0.085) progressPct = (u / 0.085) * 16.7;
+    else if (u < 0.175) progressPct = 16.7 + ((u - 0.085) / 0.09) * 16.7;
+    else if (u < 0.385) progressPct = 33.4 + ((u - 0.175) / 0.21) * 16.6;
+    else progressPct = 50.0 + Math.min(16.7, ((u - 0.385) / (STOP_U - 0.385)) * 16.7);
     progressFill.style.width = `${progressPct}%`;
 
-    const isFound = phaseName === "walk" || phaseName === "pickup" || phaseName === "home";
+    const isFound = phaseName === "pickup" || phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk" || phaseName === "home";
     statusDot.classList.toggle("scanning", !isFound);
     if (phaseName === "home") {
       statusText.textContent = "404: SANTA FOUND — HOME!";
@@ -379,6 +401,12 @@
     } else if (phaseName === "walk") {
       statusText.textContent = "404 RESOLVED: WALKING HOME";
       coordsText.textContent = "NORTH POLE COURTYARD";
+    } else if (phaseName === "greet_sleigh") {
+      statusText.textContent = "GREETING SLEIGH & REINDEER!";
+      coordsText.textContent = "NORTH POLE • HO HO HO";
+    } else if (phaseName === "to_sleigh") {
+      statusText.textContent = "HEADING TO REINDEER TEAM...";
+      coordsText.textContent = "ROYAL BULLET PARKED";
     } else if (phaseName === "pickup") {
       statusText.textContent = "COLLECTING BRASS LANTERN...";
       coordsText.textContent = "ROYAL BULLET PARKED";
@@ -485,6 +513,7 @@
       phaseName = "ride";
       engineStopFired = false;
       standClunkFired = false;
+      sleighGreetFired = false;
       world.doorPivot.rotation.y = 0;
       world.foyerLight.intensity = 0;
       const turn = world.road.getTangentAt(Math.min(1, u + 0.015)).cross(fRoad).y;
@@ -615,32 +644,80 @@
       bikeSpeedAudio = 0;
       walkSpeed = 0;
     } else if (jt < PICKUP_END) {
-      // Beat 4: Unhook glowing brass lantern from Bullet's -X rear carrier & turn smoothly toward porch steps!
+      // Beat 4: Unhook glowing brass lantern from Bullet's -X rear carrier & turn smoothly toward the sleigh & reindeer!
       phaseName = "pickup";
       santaPoseMode = "pickup";
       const pk2 = (jt - DISMOUNT_END) / (PICKUP_END - DISMOUNT_END);
       santaPhase = pk2;
       setParkedBullet(0.16, 1, -0.34);
       smoothSteer = -0.34;
+      sleighGreetFired = false;
 
-      const houseWalkYaw = Math.atan2(porchBasePos.x - dismountStartPos.x, porchBasePos.z - dismountStartPos.z);
-      const turnToHouse = sstep(0.75, 1.0, pk2);
+      const sleighWalkYaw = Math.atan2(walkClearPos.x - dismountStartPos.x, walkClearPos.z - dismountStartPos.z);
+      const turnToSleigh = sstep(0.75, 1.0, pk2);
       sb.santa.position.copy(dismountStartPos);
-      sb.santa.rotation.set(0, lerpAngle(pickupFacingYaw, houseWalkYaw, turnToHouse), 0);
+      sb.santa.rotation.set(0, lerpAngle(pickupFacingYaw, sleighWalkYaw, turnToSleigh), 0);
       displaySpeed = 0;
       bikeSpeedAudio = 0;
       walkSpeed = 0;
-    } else if (jt < WALK_END) {
-      // Beat 5: Walk cleanly across cobblestones & up porch steps into Santa's House!
-      phaseName = "walk";
+    } else if (jt < WALK_TO_SLEIGH_END) {
+      // Beat 5: Walk cleanly across cobblestones past steps over to the red-and-gold sleigh & 4 reindeer!
+      phaseName = "to_sleigh";
       santaPoseMode = "walk";
       setParkedBullet(0.16, 1, -0.34);
-      const wk = (jt - PICKUP_END) / (WALK_END - PICKUP_END);
+      const wk = (jt - PICKUP_END) / (WALK_TO_SLEIGH_END - PICKUP_END);
       let pos;
       if (wk < 0.28) {
         pos = dismountStartPos.clone().lerp(walkClearPos, wk / 0.28);
+      } else {
+        pos = walkClearPos.clone().lerp(sleighVisitPos, (wk - 0.28) / 0.72);
+      }
+      sb.santa.position.copy(pos);
+      const segYaw =
+        wk < 0.28
+          ? Math.atan2(walkClearPos.x - dismountStartPos.x, walkClearPos.z - dismountStartPos.z)
+          : Math.atan2(sleighVisitPos.x - walkClearPos.x, sleighVisitPos.z - walkClearPos.z);
+      const greetYaw = Math.atan2(sleighGreetTarget.x - sleighVisitPos.x, sleighGreetTarget.z - sleighVisitPos.z);
+      const turnEnd = sstep(0.84, 1.0, wk);
+      sb.santa.rotation.set(0, lerpAngle(segYaw, greetYaw, turnEnd), 0);
+      walkSpeed = wk > 0.94 ? 0 : 2.8;
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
+      lookTarget = sleighGreetTarget;
+      world.doorPivot.rotation.y = 0;
+      world.foyerLight.intensity = 0;
+    } else if (jt < GREET_SLEIGH_END) {
+      // Beat 6: Stop warmly beside the sleigh, look happily at the reindeer, laugh & wave!
+      phaseName = "greet_sleigh";
+      santaPoseMode = "walk";
+      setParkedBullet(0.16, 1, -0.34);
+      const gk = (jt - WALK_TO_SLEIGH_END) / (GREET_SLEIGH_END - WALK_TO_SLEIGH_END);
+      sb.santa.position.copy(sleighVisitPos);
+      // Slight open 3/4 turn toward camera-right so viewer sees Santa's happy laughing face, wave & gaze straight at reindeer!
+      const greetYaw = Math.atan2(sleighGreetTarget.x - sleighVisitPos.x, sleighGreetTarget.z - sleighVisitPos.z) - 0.34;
+      const turnBackYaw = Math.atan2(porchApproachPos.x - sleighVisitPos.x, porchApproachPos.z - sleighVisitPos.z);
+      sb.santa.rotation.set(0, lerpAngle(greetYaw, turnBackYaw, sstep(0.86, 1.0, gk)), 0);
+      if (gk > 0.06 && !sleighGreetFired) {
+        sleighGreetFired = true;
+        audio.playHoHo();
+      }
+      walkSpeed = 0;
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
+      lookTarget = sleighGreetTarget;
+      world.doorPivot.rotation.y = 0;
+      world.foyerLight.intensity = 0;
+    } else if (jt < WALK_HOME_END) {
+      // Beat 7: Walk warmly back from the reindeer across cobblestones & up porch steps into Santa's House!
+      phaseName = "walk";
+      santaPoseMode = "walk";
+      setParkedBullet(0.16, 1, -0.34);
+      const wk = (jt - GREET_SLEIGH_END) / (WALK_HOME_END - GREET_SLEIGH_END);
+      let pos;
+      if (wk < 0.28) {
+        pos = sleighVisitPos.clone().lerp(porchApproachPos, wk / 0.28);
       } else if (wk < 0.58) {
-        pos = walkClearPos.clone().lerp(porchBasePos, (wk - 0.28) / 0.30);
+        pos = porchApproachPos.clone().lerp(porchBasePos, (wk - 0.28) / 0.30);
       } else if (wk < 0.79) {
         pos = porchBasePos.clone().lerp(porchStepPos, (wk - 0.58) / 0.21);
       } else {
@@ -650,21 +727,23 @@
 
       const segYaw =
         wk < 0.28
-          ? Math.atan2(walkClearPos.x - dismountStartPos.x, walkClearPos.z - dismountStartPos.z)
-          : Math.atan2(porchTopPos.x - walkClearPos.x, porchTopPos.z - walkClearPos.z);
+          ? Math.atan2(porchApproachPos.x - sleighVisitPos.x, porchApproachPos.z - sleighVisitPos.z)
+          : wk < 0.58
+          ? Math.atan2(porchBasePos.x - porchApproachPos.x, porchBasePos.z - porchApproachPos.z)
+          : Math.atan2(porchTopPos.x - porchBasePos.x, porchTopPos.z - porchBasePos.z);
       const turnBack = wk > 0.85 ? (wk - 0.85) / 0.15 : 0;
       const homeYaw = Math.atan2(houseFacingPos.x - porchTopPos.x, houseFacingPos.z - porchTopPos.z);
       sb.santa.rotation.set(0, lerpAngle(segYaw, homeYaw, turnBack), 0);
-      walkSpeed = wk > 0.92 ? 0 : 2.6;
+      walkSpeed = wk > 0.92 ? 0 : 2.8;
       displaySpeed = 0;
       bikeSpeedAudio = 0;
 
       // Open Santa's Front Door smoothly INWARD (+1.45 rad) & light warm hearth foyer!
-      const doorOpen = Math.max(0, Math.min(1, (wk - 0.25) / 0.45));
+      const doorOpen = Math.max(0, Math.min(1, (wk - 0.28) / 0.44));
       world.doorPivot.rotation.y = doorOpen * 1.45;
       world.foyerLight.intensity = doorOpen * 1.35;
     } else {
-      // Beat 6: Finale celebration on glowing house porch beside parked Bullet!
+      // Beat 8: Finale celebration on glowing house porch beside parked Bullet & reindeer team!
       phaseName = "home";
       santaPoseMode = "walk";
       setParkedBullet(0.16, 1, -0.34);
@@ -680,7 +759,8 @@
 
     // Carol proximity & cheer trigger
     const carol = phaseName === "ride" && u > 0.31 && u < 0.445;
-    const arrived = phaseName === "pickup" || phaseName === "walk" || phaseName === "home";
+    const greetSleigh = phaseName === "greet_sleigh";
+    const arrived = phaseName === "pickup" || phaseName === "to_sleigh" || greetSleigh || phaseName === "walk" || phaseName === "home";
     const cheer = carol || phaseName === "home";
     if (cheer && !wasCheer) audio.playHoHo();
     wasCheer = cheer;
@@ -695,6 +775,7 @@
       dt,
       carol,
       arrived,
+      greetSleigh,
       lookTargetWorld: lookTarget,
       steerAngle: smoothSteer,
     });
@@ -725,7 +806,7 @@
     fillLight.position.copy(camP);
     fillLight.intensity = carol
       ? 0.48
-      : shotId === 12 || shotId === 3 || shotId === 19 || shotId === 16 || shotId === 21 || arrived
+      : shotId === 12 || shotId === 3 || shotId === 19 || shotId === 16 || shotId === 21 || shotId === 22 || shotId === 23 || arrived
       ? 0.3
       : 0;
     cam.position.copy(camP);
@@ -752,7 +833,7 @@
       carol,
       (popVol) => audio.playFireworkPop(popVol)
     );
-    if (sleighTeam) sleighTeam.updateSleigh(t);
+    if (sleighTeam) sleighTeam.updateSleigh(t, greetSleigh, dt);
     updateHud(u, displaySpeed * 3.6, phaseName);
     ren.render(scene, cam);
   }

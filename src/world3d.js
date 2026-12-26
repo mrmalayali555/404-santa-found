@@ -657,7 +657,7 @@
 
     const lamps = [];
     for (let i = 0; i < 16; i++) {
-      if (i === 2 || i === 5 || i === 6) continue;
+      if (i === 2 || i === 5 || i === 6 || i === 15) continue;
       const sideSign = i % 2 ? 1 : -1;
       const p = at((i + 0.5) / 16, sideSign * 5.5), g = group();
       const dirToRoad = road.getPointAt((i + 0.5) / 16).sub(p).setY(0).normalize();

@@ -754,33 +754,35 @@
       }
     });
 
-    // Subtle Living Idle Animations: breathing ribcage, gentle head movement, ear twitches, tail wag & lantern shimmer
-    function updateSleigh(t) {
+    // Subtle Living Idle Animations + happy response when Santa walks over & waves!
+    let greetMix = 0;
+    function updateSleigh(t, greeting = false, dt = 0.016) {
+      greetMix += ((greeting ? 1 : 0) - greetMix) * Math.min(1, dt * 3.5);
       reindeer.forEach((rd, idx) => {
         const ph = rd.phase;
-        // 1. Soft breathing cycle (ribcage expansion)
-        const breath = Math.sin(t * 1.45 + ph);
+        // 1. Soft breathing cycle (ribcage expansion, slightly livelier when greeting Santa)
+        const breath = Math.sin(t * (1.45 + greetMix * 0.55) + ph);
         rd.torsoGroup.scale.set(1, 1 + breath * 0.022, 1 + breath * 0.032);
-        rd.torsoGroup.position.y = 1.44 + breath * 0.012;
+        rd.torsoGroup.position.y = 1.44 + breath * 0.012 + Math.abs(Math.sin(t * 4.0 + ph)) * 0.015 * greetMix;
 
-        // 2. Subtle curious head nod & slow side glance
-        rd.neckPivot.rotation.z = Math.sin(t * 0.62 + ph) * 0.045;
-        rd.headPivot.rotation.y = Math.sin(t * 0.48 + ph * 1.3) * 0.14;
-        rd.headPivot.rotation.z = Math.sin(t * 0.72 + ph) * 0.04;
+        // 2. Subtle curious head nod & happy turn warmly toward Santa during greeting
+        rd.neckPivot.rotation.z = Math.sin(t * 0.62 + ph) * 0.045 + Math.sin(t * 3.6 + ph) * 0.04 * greetMix;
+        rd.headPivot.rotation.y = Math.sin(t * 0.48 + ph * 1.3) * (0.14 * (1 - greetMix * 0.5)) - 0.52 * greetMix;
+        rd.headPivot.rotation.z = Math.sin(t * 0.72 + ph) * 0.04 + Math.sin(t * 3.8 + ph) * 0.075 * greetMix;
 
-        // 3. Natural independent ear twitches
-        const twitchL = Math.pow(Math.max(0, Math.sin(t * 1.1 + ph * 2.1)), 12) * 0.24;
-        const twitchR = Math.pow(Math.max(0, Math.sin(t * 0.9 + ph * 3.4 + 1.7)), 14) * 0.24;
-        rd.ears[0].rotation.z = 0.38 + Math.sin(t * 1.3 + ph) * 0.05 + twitchL;
-        rd.ears[1].rotation.z = 0.38 - Math.sin(t * 1.15 + ph) * 0.05 - twitchR;
+        // 3. Natural independent ear twitches (perked eagerly when Santa waves!)
+        const twitchL = Math.pow(Math.max(0, Math.sin(t * (1.1 + greetMix * 1.4) + ph * 2.1)), greetMix > 0.3 ? 5 : 12) * 0.24;
+        const twitchR = Math.pow(Math.max(0, Math.sin(t * (0.9 + greetMix * 1.4) + ph * 3.4 + 1.7)), greetMix > 0.3 ? 5 : 14) * 0.24;
+        rd.ears[0].rotation.z = 0.38 - greetMix * 0.1 + Math.sin(t * 1.3 + ph) * 0.05 + twitchL;
+        rd.ears[1].rotation.z = 0.38 - greetMix * 0.1 - Math.sin(t * 1.15 + ph) * 0.05 - twitchR;
 
-        // 4. Tiny occasional tail wag
-        rd.tailPivot.rotation.y = Math.sin(t * 2.8 + idx * 1.9) * 0.14;
+        // 4. Tiny occasional tail wag (happier quicker wag when greeted!)
+        rd.tailPivot.rotation.y = Math.sin(t * (2.8 + greetMix * 3.8) + idx * 1.9) * (0.14 + greetMix * 0.14);
       });
 
       // Soft cozy coach-lantern candle shimmer
       lanternGlows.forEach((g, i) => {
-        g.material.opacity = 0.64 + Math.sin(t * 5.2 + i * 2.4) * 0.07;
+        g.material.opacity = 0.64 + greetMix * 0.12 + Math.sin(t * 5.2 + i * 2.4) * 0.07;
       });
     }
 
