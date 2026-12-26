@@ -30,6 +30,7 @@
 
   // Build modular 3D subsystems
   const world = window.createWorld3D(ren, scene);
+  const sleighTeam = window.createSleighAndReindeer3D ? window.createSleighAndReindeer3D(world) : null;
   const sb = window.createSantaAndBullet3D(scene, world);
   const audio = new window.AudioEngine3D();
   audio.initDefault();
@@ -317,8 +318,8 @@
       return [17, world.houseGroup.localToWorld(V(-4.4, 4.5, 25.0)), world.houseGroup.localToWorld(V(-0.3, 3.6, 4.0))];
     }
     if (phaseName === "home") {
-      // Grand wide celebration shot: full cabin roof, chimney smoke, open foyer, Santa, elves, Bullet, aurora & sky fireworks!
-      return [18, world.houseGroup.localToWorld(V(-3.6, 5.0, 30.8)), world.houseGroup.localToWorld(V(-0.3, 5.2, 2.0))];
+      // Grand wide celebration shot: full cabin roof, chimney smoke, open foyer, Santa, elves, Bullet, sleigh & 4 reindeer!
+      return [18, world.houseGroup.localToWorld(V(2.2, 5.4, 35.6)), world.houseGroup.localToWorld(V(3.8, 4.9, 2.5))];
     }
 
     // Highway Ride Shots
@@ -751,6 +752,7 @@
       carol,
       (popVol) => audio.playFireworkPop(popVol)
     );
+    if (sleighTeam) sleighTeam.updateSleigh(t);
     updateHud(u, displaySpeed * 3.6, phaseName);
     ren.render(scene, cam);
   }

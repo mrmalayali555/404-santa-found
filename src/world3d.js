@@ -504,6 +504,22 @@
 
     const ground = new T.PlaneGeometry(600, 600, 180, 180);
     ground.rotateX(-PI / 2);
+    const endPt = road.getPointAt(1);
+    const sleighPadX = endPt.x + 15.8;
+    const sleighPadZ = endPt.z - 18 + 5.2;
+    const sampleHouseGroundY = (wx, wz) => {
+      const lx = wx - endPt.x;
+      const lz = wz - (endPt.z - 18);
+      if ((lx / 15.625) ** 2 + ((lz - 11.2) / 9.375) ** 2 <= 1.0) return 0.1;
+      const d = roadDist(wx, wz);
+      const k = Math.min(1, Math.max(0, (d - 6.8) / 30));
+      const hill = Math.sin(wx * 0.085) * Math.cos(wz * 0.065) * 1.15 + Math.sin(wx * 0.24 + wz * 0.19) * 0.22;
+      const base = -0.05 + k * hill;
+      const ep = Math.hypot((wx - sleighPadX) / 8.2, (wz - sleighPadZ) / 4.2);
+      const tPad = Math.max(0, Math.min(1, (1.45 - ep) / 0.65));
+      const pad = tPad * tPad * (3 - 2 * tPad);
+      return base * (1 - pad) + 0.06 * pad;
+    };
     {
       const p = ground.attributes.position, gc = [], cTmp = new T.Color();
       const valleyCol = new T.Color(0xb8cae3), ridgeCol = new T.Color(0xf2f7ff);
@@ -511,7 +527,11 @@
         const x = p.getX(i), z = p.getZ(i) - 60, d = roadDist(x, z);
         const k = Math.min(1, Math.max(0, (d - 6.8) / 30));
         const hill = Math.sin(x * 0.085) * Math.cos(z * 0.065) * 1.15 + Math.sin(x * 0.24 + z * 0.19) * 0.22;
-        const y = -0.05 + k * hill;
+        const base = -0.05 + k * hill;
+        const ep = Math.hypot((x - sleighPadX) / 8.2, (z - sleighPadZ) / 4.2);
+        const tPad = Math.max(0, Math.min(1, (1.45 - ep) / 0.65));
+        const pad = tPad * tPad * (3 - 2 * tPad);
+        const y = base * (1 - pad) + 0.06 * pad;
         p.setY(i, y);
         const shade = Math.min(1, Math.max(0, (y + 0.9) / 2.0));
         cTmp.copy(valleyCol).lerp(ridgeCol, shade);
@@ -1412,6 +1432,7 @@
       toRoad,
       lamps,
       sky,
+      sampleHouseGroundY,
       launchCelebrationBurst,
       updateEffects,
       helpers: { M, S, B, C, O, limb, group, tex, glow, mesh, white, red, black, dark, snow, wood, chrome, gold, warm, green, skin },
