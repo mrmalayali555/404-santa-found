@@ -325,6 +325,47 @@
       beep(now, 0.085);
       beep(now + 0.13, 0.13);
     }
+
+    playStandClunk() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      // Metallic side-stand spring detent click + cobblestone pad touch
+      [
+        [now, 520, 0.055, 0.16],
+        [now + 0.075, 290, 0.09, 0.22],
+      ].forEach(([t0, freq, dur, vol]) => {
+        const osc = this.ctx.createOscillator();
+        const bp = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.42, t0 + dur);
+        bp.type = "bandpass";
+        bp.frequency.value = 1100;
+        bp.Q.value = 1.6;
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur + 0.02);
+        osc.connect(bp).connect(g).connect(this.comp);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.04);
+      });
+      this._playBuf(this.noiseBuf, now + 0.07, 0.08, this.comp, "lowpass", 900);
+    }
+
+    playEngineStop() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      [0, 0.14, 0.31].forEach((d, idx) => {
+        const g = this.ctx.createGain();
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.thumpBuf;
+        g.gain.setValueAtTime(0.28 * (1 - idx * 0.28), now + d);
+        g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.12);
+        src.connect(g).connect(this.bikeFilter);
+        src.start(now + d);
+      });
+      this._playBuf(this.noiseBuf, now + 0.05, 0.05, this.comp, "bandpass", 1800);
+    }
   }
 
   global.AudioEngine3D = AudioEngine3D;

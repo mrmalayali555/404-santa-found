@@ -136,23 +136,59 @@
     logTex.wrapS = logTex.wrapT = T.RepeatWrapping;
 
     const stoneTex = tex(256, 256, (g, W, H) => {
-      g.fillStyle = "#474f5c";
+      g.fillStyle = "#3c434f";
       g.fillRect(0, 0, W, H);
       for (let row = 0; row < 8; row++) {
         const y = row * 32;
         const off = (row % 2) * 24;
         for (let col = -1; col < 6; col++) {
           const x = col * 48 + off;
-          const v = 78 + Math.floor(rnd(-18, 22));
-          g.fillStyle = `rgb(${v},${v + 4},${v + 12})`;
+          const v = 82 + Math.floor(rnd(-18, 22));
+          const warmShift = Math.floor(rnd(-5, 8));
+          g.fillStyle = `rgb(${v + warmShift},${v + 4},${v + 12})`;
           g.fillRect(x + 2, y + 2, 44, 28);
-          g.strokeStyle = "#2b303a";
+          g.fillStyle = "rgba(255,255,255,0.06)";
+          g.fillRect(x + 2, y + 2, 44, 4);
+          g.strokeStyle = "#242933";
           g.lineWidth = 2;
           g.strokeRect(x + 2, y + 2, 44, 28);
         }
       }
+      for (let i = 0; i < 1800; i++) {
+        g.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.08)";
+        g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+      }
     });
     stoneTex.wrapS = stoneTex.wrapT = T.RepeatWrapping;
+
+    const stoneBump = tex(256, 256, (g, W, H) => {
+      g.fillStyle = "#202020";
+      g.fillRect(0, 0, W, H);
+      for (let row = 0; row < 8; row++) {
+        const y = row * 32;
+        const off = (row % 2) * 24;
+        for (let col = -1; col < 6; col++) {
+          const x = col * 48 + off;
+          const v = 185 + Math.floor(rnd(-25, 25));
+          g.fillStyle = `rgb(${v},${v},${v})`;
+          g.fillRect(x + 3, y + 3, 42, 26);
+        }
+      }
+    });
+    stoneBump.wrapS = stoneBump.wrapT = T.RepeatWrapping;
+
+    const logBump = tex(256, 256, (g, W, H) => {
+      for (let y = 0; y < H; y += 32) {
+        const grad = g.createLinearGradient(0, y, 0, y + 32);
+        grad.addColorStop(0, "#101010");
+        grad.addColorStop(0.25, "#d8d8d8");
+        grad.addColorStop(0.75, "#bcbcbc");
+        grad.addColorStop(1, "#101010");
+        g.fillStyle = grad;
+        g.fillRect(0, y, W, 32);
+      }
+    });
+    logBump.wrapS = logBump.wrapT = T.RepeatWrapping;
 
     const barkTex = tex(128, 256, (g, W, H) => {
       g.fillStyle = "#4e3925";
@@ -163,13 +199,53 @@
         g.fillStyle = "#271b0f";
         g.fillRect(0, y + 12, W, 4);
       }
+      for (let i = 0; i < 600; i++) {
+        g.fillStyle = "rgba(0,0,0,0.16)";
+        g.fillRect(Math.random() * W, Math.random() * H, 2, 8);
+      }
     });
     barkTex.wrapS = barkTex.wrapT = T.RepeatWrapping;
 
-    const woodMat = new T.MeshStandardMaterial({ map: logTex, roughness: 0.88, metalness: 0.02 });
-    const stoneMat = new T.MeshStandardMaterial({ map: stoneTex, roughness: 0.92, metalness: 0.04 });
-    const barkMat = new T.MeshStandardMaterial({ map: barkTex, roughness: 0.92 });
-    const snow = M(0xdce8fa, 0.92, 0.01);
+    // Sparkling wind-swept winter snow bump & crystal roughness maps
+    const snowBump = tex(256, 256, (g, W, H) => {
+      g.fillStyle = "#888";
+      g.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += 6) {
+        const v = 128 + Math.round(Math.sin(y * 0.14) * 34);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(0, y, W, 6);
+      }
+      for (let i = 0; i < 2400; i++) {
+        const v = 110 + Math.floor(Math.random() * 110);
+        g.fillStyle = `rgba(${v},${v},${v},0.35)`;
+        g.fillRect(Math.random() * W, Math.random() * H, 3, 2);
+      }
+    });
+    snowBump.wrapS = snowBump.wrapT = T.RepeatWrapping;
+    snowBump.repeat.set(22, 22);
+
+    const snowRough = tex(256, 256, (g, W, H) => {
+      g.fillStyle = "#ebebeb";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = Math.random() < 0.18 ? "#383838" : "#cfcfcf";
+        g.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
+      }
+    });
+    snowRough.wrapS = snowRough.wrapT = T.RepeatWrapping;
+    snowRough.repeat.set(26, 26);
+
+    const woodMat = new T.MeshStandardMaterial({ map: logTex, bumpMap: logBump, bumpScale: 0.06, roughness: 0.86, metalness: 0.02 });
+    const stoneMat = new T.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneBump, bumpScale: 0.075, roughness: 0.9, metalness: 0.04 });
+    const barkMat = new T.MeshStandardMaterial({ map: barkTex, bumpMap: barkTex, bumpScale: 0.06, roughness: 0.92 });
+    const snow = new T.MeshStandardMaterial({
+      color: 0xe2ecfb,
+      bumpMap: snowBump,
+      bumpScale: 0.055,
+      roughnessMap: snowRough,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
     const wood = M(0x5e361e, 0.88);
     const dark = M(0x23160f, 0.88);
     const red = M(0x9e121e, 0.82);
@@ -217,18 +293,35 @@
         vertexShader:
           "varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
         fragmentShader: `uniform float t;varying vec3 d;
-        float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+        float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
         float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
         void main(){vec3 v=normalize(d);float a=atan(v.x,-v.z),y=v.y;
-        vec3 c=mix(vec3(.07,.13,.26),vec3(.006,.014,.055),smoothstep(0.,.58,y));
-        vec2 s=vec2(a,y)*260.;float star=step(.991,h(floor(s)))*smoothstep(.45,.06,length(fract(s)-.5))*(.45+.55*sin(t*2.+h(floor(s))*60.));
-        c+=vec3(.9,.95,1.)*star*smoothstep(.04,.18,y);
-        for(int i=0;i<3;i++){float k=float(i),base=.16+k*.08+.06*sin(a*2.2+t*.1+k*1.8)+.06*n(normalize(v.xz)*3.2+k*7.+t*.07);
-        float q=y-base,band=smoothstep(-.03,.02,q)*exp(-max(q,0.)*7.5),ray=.35+.65*n(normalize(v.xz)*48.+n(normalize(v.xz)*6.+t*.09)*5.+t*.2);
-        c+=mix(vec3(.06,.88,.52),vec3(.42,.22,.85),smoothstep(0.,.19,q))*band*ray*.62;}
-        vec3 m=normalize(vec3(.45,.36,-.82));float r=acos(clamp(dot(v,m),-1.,1.))/.042;
-        vec3 moon=vec3(.94,.95,.9)*(.78+.3*n(v.xy*90.)*n(v.yz*45.));
-        c=mix(c,moon,smoothstep(1.,.94,r));c+=vec3(.24,.35,.55)*exp(-r*.75)*.55;gl_FragColor=vec4(c,1.);}`,
+        // Deep arctic zenith gradient with subtle horizon mist glow
+        vec3 c=mix(vec3(.075,.135,.255),vec3(.004,.010,.042),smoothstep(-.02,.62,y));
+        c+=vec3(.06,.11,.19)*exp(-abs(y-.02)*9.5);
+        // Subtle Milky Way dust band across high polar sky
+        float mw=smoothstep(.42,.0,abs(y-.46-.22*sin(a*1.1)))*(n(vec2(a*8.,y*12.))*.65+n(vec2(a*22.,y*26.))*.35);
+        c+=vec3(.04,.065,.12)*mw*.55;
+        // Multi-scale crisp twinkling stars with color temperature variance
+        vec2 s1=vec2(a,y)*280., s2=vec2(a,y)*140.;
+        float h1=h(floor(s1)), h2=h(floor(s2));
+        float st1=step(.989,h1)*smoothstep(.42,.06,length(fract(s1)-.5))*(.45+.55*sin(t*2.4+h1*80.));
+        float st2=step(.995,h2)*smoothstep(.38,.04,length(fract(s2)-.5))*(.6+.4*sin(t*1.6+h2*50.));
+        vec3 sc1=mix(vec3(.78,.88,1.),vec3(1.,.90,.72),fract(h1*17.));
+        c+=(sc1*st1*.9 + vec3(.95,.97,1.)*st2*1.2)*smoothstep(.03,.16,y);
+        // Volumetric layered Borealis curtains (emerald -> teal -> magenta/violet)
+        for(int i=0;i<3;i++){float k=float(i),base=.15+k*.075+.065*sin(a*2.1+t*.09+k*1.9)+.055*n(normalize(v.xz)*3.5+k*7.+t*.06);
+        float q=y-base,band=smoothstep(-.025,.018,q)*exp(-max(q,0.)*6.8),ray=.3+.7*n(normalize(v.xz)*52.+n(normalize(v.xz)*6.5+t*.08)*5.2+t*.16);
+        vec3 ac=mix(vec3(.04,.92,.56),vec3(.12,.68,.88),smoothstep(0.,.11,q));
+        ac=mix(ac,vec3(.48,.18,.88),smoothstep(.09,.24,q));
+        c+=ac*band*ray*.58;}
+        // Textured Moon with maria craters + subtle atmospheric ice halo
+        vec3 m=normalize(vec3(.45,.36,-.82));float r=acos(clamp(dot(v,m),-1.,1.))/.044;
+        float craters=n(v.xy*85.)*n(v.yz*48.)*n(v.zx*60.);
+        vec3 moon=vec3(.95,.96,.92)*(.76+.28*craters);
+        c=mix(c,moon,smoothstep(1.,.92,r));
+        c+=vec3(.22,.34,.56)*exp(-r*.72)*.48+vec3(.38,.48,.68)*exp(-pow(r-2.6,2.)*.45)*.08;
+        gl_FragColor=vec4(c,1.);}`,
       })
     );
     sky.castShadow = sky.receiveShadow = false;
@@ -296,56 +389,141 @@
       return mesh(g, m);
     }
 
-    // Weathered wet winter asphalt with snowy shoulder slush & tire ruts (no harsh plastic sheen)
-    const asphalt = tex(256, 512, (g, W, H) => {
-      g.fillStyle = "#1a202c";
+    // Weathered wet winter asphalt (512x1024) + glossy wet tire rut roughnessMap + mineral aggregate bumpMap!
+    const asphalt = tex(512, 1024, (g, W, H) => {
+      g.fillStyle = "#1a202b";
       g.fillRect(0, 0, W, H);
-      // Darker tire ruts
-      g.fillStyle = "#111622";
-      g.fillRect(46, 0, 52, H);
-      g.fillRect(158, 0, 52, H);
-      for (let i = 0; i < 6500; i++) {
-        g.fillStyle = Math.random() < 0.45 ? "#ffffff0e" : "#00000038";
-        g.fillRect(Math.random() * W, Math.random() * H, 2, 3);
+      // Darker slick wheel ruts reflecting streetlamps & headlights
+      g.fillStyle = "#0e131e";
+      g.fillRect(92, 0, 108, H);
+      g.fillRect(312, 0, 108, H);
+      // Fine mineral aggregate stone noise
+      for (let i = 0; i < 14000; i++) {
+        g.fillStyle = Math.random() < 0.48 ? "rgba(255,255,255,0.065)" : "rgba(0,0,0,0.22)";
+        g.fillRect(Math.random() * W, Math.random() * H, 2 + Math.random() * 1.5, 2 + Math.random() * 2);
       }
-      // Snow slush encroaching on edges
-      const slL = g.createLinearGradient(0, 0, 26, 0);
-      slL.addColorStop(0, "#d8e5f8cc");
-      slL.addColorStop(1, "#d8e5f800");
+      // Subtle weathered tar cracks
+      g.strokeStyle = "rgba(6, 9, 15, 0.55)";
+      g.lineWidth = 2;
+      for (let k = 0; k < 5; k++) {
+        let cx = 60 + rnd(0, 390), cy = rnd(0, H);
+        g.beginPath();
+        g.moveTo(cx, cy);
+        for (let s = 0; s < 6; s++) {
+          cx += rnd(-18, 18);
+          cy += rnd(18, 42);
+          g.lineTo(cx, cy);
+        }
+        g.stroke();
+      }
+      // Organic icy slush drifting in along both shoulders
+      const slL = g.createLinearGradient(0, 0, 62, 0);
+      slL.addColorStop(0, "rgba(220,232,250,0.92)");
+      slL.addColorStop(0.55, "rgba(180,196,218,0.42)");
+      slL.addColorStop(1, "rgba(180,196,218,0)");
       g.fillStyle = slL;
-      g.fillRect(0, 0, 26, H);
-      const slR = g.createLinearGradient(W, 0, W - 26, 0);
-      slR.addColorStop(0, "#d8e5f8cc");
-      slR.addColorStop(1, "#d8e5f800");
+      g.fillRect(0, 0, 62, H);
+      const slR = g.createLinearGradient(W, 0, W - 62, 0);
+      slR.addColorStop(0, "rgba(220,232,250,0.92)");
+      slR.addColorStop(0.55, "rgba(180,196,218,0.42)");
+      slR.addColorStop(1, "rgba(180,196,218,0)");
       g.fillStyle = slR;
-      g.fillRect(W - 26, 0, 26, H);
+      g.fillRect(W - 62, 0, 62, H);
 
-      g.fillStyle = "#cfd6e3bb";
-      g.fillRect(20, 0, 4, H);
-      g.fillRect(W - 24, 0, 4, H);
-      g.fillStyle = "#d9b752cc";
-      g.fillRect(125, 0, 5, H * 0.52);
+      // Worn white shoulder stripes & faded amber dashed centerline
+      g.fillStyle = "rgba(208, 216, 228, 0.72)";
+      g.fillRect(42, 0, 9, H);
+      g.fillRect(W - 51, 0, 9, H);
+      g.fillStyle = "rgba(226, 186, 86, 0.85)";
+      g.fillRect(250, 0, 12, H * 0.5);
+      // Slight tire scuffing over painted centerline
+      for (let i = 0; i < 400; i++) {
+        g.fillStyle = "rgba(20, 26, 38, 0.25)";
+        g.fillRect(248 + Math.random() * 16, Math.random() * H * 0.5, 4, 5);
+      }
     });
-    asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping;
-    asphalt.anisotropy = 8;
-    ribbon(-4, 4, 0.04, new T.MeshStandardMaterial({ map: asphalt, roughness: 0.52, metalness: 0.14, side: T.DoubleSide }));
-    const bank = new T.MeshStandardMaterial({ color: 0xdce8fa, roughness: 0.92, side: T.DoubleSide });
+    const asphaltRough = tex(256, 512, (g, W, H) => {
+      g.fillStyle = "#c8c8c8"; // dry coarse tarmac
+      g.fillRect(0, 0, W, H);
+      // Glossy damp tire ruts & puddle streaks catch headlights & amber lamps!
+      const grL = g.createLinearGradient(46, 0, 102, 0);
+      grL.addColorStop(0, "#b8b8b8");
+      grL.addColorStop(0.5, "#2a2a2a");
+      grL.addColorStop(1, "#b8b8b8");
+      g.fillStyle = grL;
+      g.fillRect(44, 0, 60, H);
+      const grR = g.createLinearGradient(154, 0, 210, 0);
+      grR.addColorStop(0, "#b8b8b8");
+      grR.addColorStop(0.5, "#2a2a2a");
+      grR.addColorStop(1, "#b8b8b8");
+      g.fillStyle = grR;
+      g.fillRect(152, 0, 60, H);
+      for (let i = 0; i < 16; i++) {
+        const px = rnd(36, 220), py = rnd(0, H);
+        const pg = g.createRadialGradient(px, py, 2, px, py, rnd(14, 34));
+        pg.addColorStop(0, "rgba(24,24,24,0.85)");
+        pg.addColorStop(1, "rgba(200,200,200,0)");
+        g.fillStyle = pg;
+        g.beginPath();
+        g.arc(px, py, 36, 0, PI * 2);
+        g.fill();
+      }
+    });
+    const asphaltBump = tex(256, 512, (g, W, H) => {
+      g.fillStyle = "#808080";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 12000; i++) {
+        const v = 70 + Math.floor(Math.random() * 120);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+      }
+    });
+    [asphalt, asphaltRough, asphaltBump].forEach((tx) => {
+      tx.wrapS = tx.wrapT = T.RepeatWrapping;
+      tx.anisotropy = 8;
+    });
+    ribbon(
+      -4,
+      4,
+      0.04,
+      new T.MeshStandardMaterial({
+        map: asphalt,
+        roughnessMap: asphaltRough,
+        bumpMap: asphaltBump,
+        bumpScale: 0.045,
+        roughness: 0.72,
+        metalness: 0.2,
+        envMap,
+        envMapIntensity: 0.55,
+        side: T.DoubleSide,
+      })
+    );
+    const bank = new T.MeshStandardMaterial({ color: 0xdce8fa, bumpMap: snowBump, bumpScale: 0.04, roughness: 0.9, side: T.DoubleSide });
     ribbon(-6.6, -4, 0.16, bank, -0.12);
     ribbon(4, 6.6, 0.04, bank, 0.12);
 
     const ground = new T.PlaneGeometry(600, 600, 180, 180);
     ground.rotateX(-PI / 2);
     {
-      const p = ground.attributes.position;
+      const p = ground.attributes.position, gc = [], cTmp = new T.Color();
+      const valleyCol = new T.Color(0xb8cae3), ridgeCol = new T.Color(0xf2f7ff);
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), z = p.getZ(i) - 60, d = roadDist(x, z);
         const k = Math.min(1, Math.max(0, (d - 6.8) / 30));
         const hill = Math.sin(x * 0.085) * Math.cos(z * 0.065) * 1.15 + Math.sin(x * 0.24 + z * 0.19) * 0.22;
-        p.setY(i, -0.05 + k * hill);
+        const y = -0.05 + k * hill;
+        p.setY(i, y);
+        const shade = Math.min(1, Math.max(0, (y + 0.9) / 2.0));
+        cTmp.copy(valleyCol).lerp(ridgeCol, shade);
+        gc.push(cTmp.r, cTmp.g, cTmp.b);
       }
+      ground.setAttribute("color", new T.Float32BufferAttribute(gc, 3));
       ground.computeVertexNormals();
     }
-    mesh(ground, snow, 0, 0, -60);
+    const groundSnowMat = snow.clone();
+    groundSnowMat.color.set(0xffffff);
+    groundSnowMat.vertexColors = true;
+    mesh(ground, groundSnowMat, 0, 0, -60);
 
     // 4. Smooth Alpine Mountain Ridges (no origami low-poly pyramids!)
     for (let i = 0; i < 24; i++) {
@@ -395,7 +573,8 @@
         const k = Math.min(1, Math.max(0, (d - 6.8) / 30));
         return -0.05 + k * (Math.sin(x * 0.085) * Math.cos(z * 0.065) * 1.15 + Math.sin(x * 0.24 + z * 0.19) * 0.22);
       };
-      const inst = (g, y, m, sy = 1) => {
+      const pineTints = [0xffffff, 0xc8e4d4, 0xb2d8c5, 0xd8ebe0, 0x9ac7b0].map((hex) => new T.Color(hex));
+      const inst = (g, y, m, sy = 1, tint = false) => {
         const im = new T.InstancedMesh(g, m, spots.length);
         spots.forEach(([x, z, k, d], i) => {
           D.position.set(x, gy(x, z, d) + y * k, z);
@@ -403,11 +582,13 @@
           D.scale.set(k, k * sy, k);
           D.updateMatrix();
           im.setMatrixAt(i, D.matrix);
+          if (tint) im.setColorAt(i, pineTints[i % pineTints.length]);
         });
+        if (tint && im.instanceColor) im.instanceColor.needsUpdate = true;
         im.castShadow = im.receiveShadow = true;
         scene.add(im);
       };
-      const layer = (r, h, y, m) => {
+      const layer = (r, h, y, m, tint = false) => {
         const g = new T.ConeGeometry(r, h, 20, 2), p = g.attributes.position;
         for (let i = 0; i < p.count; i++) {
           if (p.getY(i) < 0) {
@@ -418,12 +599,12 @@
           }
         }
         g.computeVertexNormals();
-        inst(g, y, m);
+        inst(g, y, m, 1, tint);
       };
       inst(new T.CylinderGeometry(0.22, 0.38, 2.2, 10), 0.9, barkMat);
       for (let i = 0; i < 5; i++) {
         const r = 2.4 - i * 0.36;
-        layer(r, 2.0, 1.55 + i * 0.95, green);
+        layer(r, 2.0, 1.55 + i * 0.95, green, true);
         layer(r * 0.72, 1.05, 1.98 + i * 0.95, snow);
       }
     }
@@ -440,6 +621,18 @@
         S(0.14, snow, p.x, 1.16, p.z).scale.set(1, 0.45, 1);
         bulbs.push(p.clone().lerp(q, 0.5).setY(0.76));
       });
+      // Winter highway delineator reflector posts marking winding shoulder curves
+      if (i % 3 === 0) {
+        [-4.55, 4.55].forEach((ro) => {
+          const rp = at(u, ro);
+          const dir = road.getTangentAt(u);
+          const post = group(rp.x, 0, rp.z, scene);
+          post.rotation.y = Math.atan2(dir.x, dir.z);
+          B(0.08, 0.95, 0.05, dark, 0, 0.46, 0, post);
+          const refMat = M(ro < 0 ? 0xffaa33 : 0xf43f5e, 0.25, 0.2, 1.25);
+          B(0.09, 0.14, 0.06, refMat, 0, 0.78, 0, post);
+        });
+      }
     }
 
     const lamps = [];
@@ -804,7 +997,7 @@
       glow(0xffb640, 2.2, -0.45, 3.2, 0.42, tb.g, 0.7);
     });
     const troupeAt = () => at(0.402, 8);
-    const troupeLight = new T.PointLight(0xffb35a, 2.0, 26, 2);
+    const troupeLight = new T.PointLight(0xffb866, 2.8, 28, 2);
     troupeLight.position.copy(at(0.398, 2)).setY(4.5);
     scene.add(troupeLight);
 
@@ -812,11 +1005,22 @@
     const houseGroup = group(end.x, 0, end.z - 18);
     houseGroup.updateMatrixWorld();
 
-    // Snow-cleared fine-cobblestone courtyard apron + warm bollard lights
+    // Snow-cleared fine-cobblestone courtyard apron with tactile bump & frost-glaze roughness!
     const cobbleTex = stoneTex.clone();
     cobbleTex.repeat.set(6.5, 6.5);
     cobbleTex.needsUpdate = true;
-    const cobbleMat = new T.MeshStandardMaterial({ map: cobbleTex, roughness: 0.9, metalness: 0.02 });
+    const cobbleBump = stoneBump.clone();
+    cobbleBump.repeat.set(6.5, 6.5);
+    cobbleBump.needsUpdate = true;
+    const cobbleMat = new T.MeshStandardMaterial({
+      map: cobbleTex,
+      bumpMap: cobbleBump,
+      bumpScale: 0.07,
+      roughness: 0.74,
+      metalness: 0.08,
+      envMap,
+      envMapIntensity: 0.45,
+    });
     const apron = C(12.5, 13.0, 0.1, cobbleMat, 0, 0.05, 11.2, houseGroup, 36);
     apron.scale.set(1.25, 1, 0.75);
     [-6.8, 5.2].forEach((bx) => {

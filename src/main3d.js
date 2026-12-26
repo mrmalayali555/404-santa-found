@@ -61,12 +61,14 @@
   const btnSnap = $("btn-snap");
   const minimapCtx = $("minimap").getContext("2d");
 
-  // Journey phases (seconds)
+  // Journey phases (seconds) — realistic 6-beat arrival, kickstand, swing-off & lantern unhook!
   const RIDE_END = 27.0;
   const BRAKE_DUR = 5.5;
-  const PARK_END = 29.5;
-  const DISMOUNT_END = 31.8;
-  const WALK_END = 37.5;
+  const PARK_END = 29.8;     // curve smoothly into bay, brake dive, drop both boots onto cobblestones
+  const STAND_END = 31.6;    // kill switch, heel sweeps hinged stand down & clunks, lean Bullet gently onto pad
+  const DISMOUNT_END = 33.8; // shift weight, swing far leg high over saddle, plant boots cleanly beside Bullet
+  const PICKUP_END = 36.2;   // unhook glowing brass lantern from rear carrier & turn toward house steps
+  const WALK_END = 41.8;     // walk across cobblestones & climb porch steps as door opens inward
   const STOP_U = 0.965;
 
   let jt = 0;
@@ -78,24 +80,57 @@
   let uiHidden = false;
   let wasCheer = false;
   let hornFired = false;
+  let engineStopFired = false;
+  let standClunkFired = false;
+  let prevBikePos = null;
+  let smoothSteer = 0;
   let smoothCarolVol = 0;
 
   if (audioHint) {
     audioHint.addEventListener("click", () => audio.unlockNow());
   }
 
-  // Parking & Walk waypoints in world space (converted from Santa's House courtyard)
+  // Parking & Walk waypoints in world space (derived from parked Bullet's exact -X courtyard side!)
   world.houseGroup.updateMatrixWorld(true);
-  const parkWorldPos = world.houseGroup.localToWorld(V(-4.9, 0, 11.4));
-  const parkLookDir = world.houseGroup.localToWorld(V(-4.2, 0, 6.0)).sub(parkWorldPos).normalize();
+  const parkWorldPos = world.houseGroup.localToWorld(V(-4.9, 0.05, 11.4));
+  const parkLookDir = world.houseGroup.localToWorld(V(-4.2, 0.05, 6.0)).sub(parkWorldPos).normalize();
   const parkYaw = Math.atan2(parkLookDir.x, parkLookDir.z);
+  const bikeLocalToWorld = (lx, ly, lz) => {
+    const p = V(lx, ly, lz).applyAxisAngle(V(0, 1, 0), parkYaw);
+    return parkWorldPos.clone().add(V(p.x, ly, p.z));
+  };
 
-  // Step off onto clear courtyard side (+X toward steps) so Santa NEVER walks through the Bullet or bollards!
-  const dismountStartPos = parkWorldPos.clone().add(V(1.25, 0, -0.3));
+  // Exact standing spot beside Bullet's -X rear carrier hook (1.24m clear of centerline!)
+  const dismountStartPos = bikeLocalToWorld(-1.24, 0.095, -0.58);
+  const walkClearPos = world.houseGroup.localToWorld(V(-2.2, 0.095, 10.4));
+  const carrierHookWorld = bikeLocalToWorld(-0.44, 1.48, -1.04);
+  const pickupFacingYaw = Math.atan2(carrierHookWorld.x - dismountStartPos.x, carrierHookWorld.z - dismountStartPos.z);
   const porchBasePos = world.houseGroup.localToWorld(V(0, 0.14, 7.6));
   const porchStepPos = world.houseGroup.localToWorld(V(0, 0.36, 6.2));
   const porchTopPos = world.houseGroup.localToWorld(V(0, 0.685, 4.0));
   const houseFacingPos = world.houseGroup.localToWorld(V(0, 0.685, 14.0));
+
+  // Smooth pull-in curve from highway STOP_U into courtyard bay
+  const stopRoadPt = world.road.getPointAt(STOP_U);
+  const stopRoadTan = world.road.getTangentAt(STOP_U);
+  const stopRoadRight = V(-stopRoadTan.z, 0, stopRoadTan.x);
+  const pullStartPos = stopRoadPt.clone().addScaledVector(stopRoadRight, -1.5).setY(0.05);
+  const pullInCurve = new T.CubicBezierCurve3(
+    pullStartPos,
+    pullStartPos.clone().addScaledVector(stopRoadTan, 3.8).setY(0.05),
+    parkWorldPos.clone().addScaledVector(parkLookDir, -3.6).setY(0.05),
+    parkWorldPos.clone()
+  );
+
+  // Shortest-angle lerp helper so yaw never spins the long way around!
+  const lerpAngle = (a, b, k) => {
+    let d = ((b - a + PI * 3) % (PI * 2)) - PI;
+    return a + d * k;
+  };
+  const sstep = (a, b, x) => {
+    const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return k * k * (3 - 2 * k);
+  };
 
   function roadU(timeSec) {
     const rideT = Math.min(timeSec, RIDE_END);
@@ -108,6 +143,10 @@
   const uToJt = (targetU) => (targetU / STOP_U) * (RIDE_END - BRAKE_DUR / 2);
 
   function seekToNormalized(norm) {
+    engineStopFired = false;
+    standClunkFired = false;
+    prevBikePos = null;
+    smoothSteer = 0;
     if (norm <= 0.01) {
       jt = 0;
       lastU = 0;
@@ -117,7 +156,7 @@
       jt = uToJt(presetU);
       lastU = roadU(jt);
     } else if (norm < 0.92) {
-      jt = RIDE_END - 0.5;
+      jt = RIDE_END - 0.1;
       lastU = roadU(jt);
     } else {
       jt = WALK_END - 2.2;
@@ -259,12 +298,20 @@
       return [3, hPos.clone().addScaledVector(hDir, 4.2).add(V(0, 0.25, 0)), hPos.add(V(0, -0.35, 0))];
     }
 
-    // Cinematic Story Director
+    // Cinematic Story Director — wide-enough low hero angles so full Santa + chrome kickstand + leg swing + lantern grab all read cleanly!
     if (phaseName === "park") {
-      return [15, world.houseGroup.localToWorld(V(3.0, 3.4, 19.5)), parkWorldPos.clone().add(V(0, 1.5, 0))];
+      return [15, world.houseGroup.localToWorld(V(1.6, 2.2, 16.8)), world.houseGroup.localToWorld(V(-4.6, 1.15, 10.6))];
+    }
+    if (phaseName === "stand") {
+      // Pulled-back low angle showing full Santa (hat clear of HUD!) + gleaming chrome kickstand swing & footpad contact!
+      return [19, world.houseGroup.localToWorld(V(-0.6, 1.65, 17.6)), world.houseGroup.localToWorld(V(-4.7, 1.55, 11.2))];
     }
     if (phaseName === "dismount") {
-      return [16, world.houseGroup.localToWorld(V(2.2, 3.0, 17.2)), santaPos.clone().add(V(-0.7, 1.85, 0))];
+      return [16, world.houseGroup.localToWorld(V(-0.4, 2.75, 18.2)), world.houseGroup.localToWorld(V(-4.5, 1.6, 11.4))];
+    }
+    if (phaseName === "pickup") {
+      // Wide open courtyard view clearly showing hat below HUD + right arm grabbing upright brass lantern!
+      return [21, world.houseGroup.localToWorld(V(1.6, 2.4, 9.6)), world.houseGroup.localToWorld(V(-4.2, 1.6, 11.8))];
     }
     if (phaseName === "walk") {
       return [17, world.houseGroup.localToWorld(V(-4.4, 4.5, 25.0)), world.houseGroup.localToWorld(V(-0.3, 3.6, 4.0))];
@@ -303,7 +350,7 @@
     const activeStage =
       phaseName === "home"
         ? 5
-        : phaseName === "walk" || phaseName === "dismount" || phaseName === "park"
+        : phaseName === "walk" || phaseName === "pickup" || phaseName === "dismount" || phaseName === "stand" || phaseName === "park"
         ? 4
         : u > 0.32
         ? 3
@@ -314,19 +361,34 @@
         : 0;
 
     stageBtns.forEach((b, i) => b.classList.toggle("on", i <= activeStage));
-    const progressPct = phaseName === "home" ? 100 : Math.min(100, (jt / WALK_END) * 100);
+    let progressPct = 0;
+    if (phaseName === "home") progressPct = 100;
+    else if (phaseName !== "ride") progressPct = 80 + Math.min(20, ((jt - RIDE_END) / (WALK_END - RIDE_END)) * 20);
+    else if (u < 0.085) progressPct = (u / 0.085) * 20;
+    else if (u < 0.175) progressPct = 20 + ((u - 0.085) / 0.09) * 20;
+    else if (u < 0.385) progressPct = 40 + ((u - 0.175) / 0.21) * 20;
+    else progressPct = 60 + Math.min(20, ((u - 0.385) / (STOP_U - 0.385)) * 20);
     progressFill.style.width = `${progressPct}%`;
 
-    const isFound = phaseName === "walk" || phaseName === "home";
+    const isFound = phaseName === "walk" || phaseName === "pickup" || phaseName === "home";
     statusDot.classList.toggle("scanning", !isFound);
     if (phaseName === "home") {
       statusText.textContent = "404: SANTA FOUND — HOME!";
       coordsText.textContent = "90.0000° N • ARRIVED";
-    } else if (phaseName === "walk" || phaseName === "dismount") {
+    } else if (phaseName === "walk") {
       statusText.textContent = "404 RESOLVED: WALKING HOME";
       coordsText.textContent = "NORTH POLE COURTYARD";
+    } else if (phaseName === "pickup") {
+      statusText.textContent = "COLLECTING BRASS LANTERN...";
+      coordsText.textContent = "ROYAL BULLET PARKED";
+    } else if (phaseName === "dismount") {
+      statusText.textContent = "STEPPING OFF ROYAL BULLET...";
+      coordsText.textContent = "STAND LOCKED • 0 km/h";
+    } else if (phaseName === "stand") {
+      statusText.textContent = "DEPLOYING SIDE KICKSTAND...";
+      coordsText.textContent = "ENGINE OFF • 0 km/h";
     } else if (phaseName === "park") {
-      statusText.textContent = "PARKING ROYAL BULLET...";
+      statusText.textContent = "BRAKING & PULLING IN...";
       coordsText.textContent = `${Math.round(speedKmh)} km/h`;
     } else if (u > 0.31 && u < 0.46) {
       statusText.textContent = "CAROL TROUPE DETECTED";
@@ -336,17 +398,22 @@
       coordsText.textContent = `${(89.9 + u * 0.1).toFixed(4)}° N • ${Math.round(speedKmh)} km/h`;
     }
 
-    // Mini-map
-    minimapCtx.clearRect(0, 0, 94, 184);
-    minimapCtx.strokeStyle = "#ffd98a";
-    minimapCtx.lineWidth = 2;
+    // Mini-map (refined route line fitting cleanly inside 94x168 canvas!)
+    minimapCtx.clearRect(0, 0, 94, 168);
+    minimapCtx.strokeStyle = "rgba(232, 197, 123, 0.25)";
+    minimapCtx.lineWidth = 4;
     minimapCtx.beginPath();
-    world.samples.forEach((p, i) => minimapCtx[i ? "lineTo" : "moveTo"](47 + p.x * 1.6, (p.z + 230) * 0.52 + 6));
+    world.samples.forEach((p, i) => minimapCtx[i ? "lineTo" : "moveTo"](47 + p.x * 1.55, (p.z + 230) * 0.47 + 8));
+    minimapCtx.stroke();
+    minimapCtx.strokeStyle = "#e8c57b";
+    minimapCtx.lineWidth = 1.8;
+    minimapCtx.beginPath();
+    world.samples.forEach((p, i) => minimapCtx[i ? "lineTo" : "moveTo"](47 + p.x * 1.55, (p.z + 230) * 0.47 + 8));
     minimapCtx.stroke();
     const mp = world.road.getPointAt(u);
-    minimapCtx.fillStyle = isFound ? "#34d399" : "#ff4054";
+    minimapCtx.fillStyle = isFound ? "#4ade80" : "#ef4444";
     minimapCtx.beginPath();
-    minimapCtx.arc(47 + mp.x * 1.6, (mp.z + 230) * 0.52 + 6, 5, 0, PI * 2);
+    minimapCtx.arc(47 + mp.x * 1.55, (mp.z + 230) * 0.47 + 8, 4.2, 0, PI * 2);
     minimapCtx.fill();
   }
 
@@ -387,126 +454,233 @@
     pRoad.addScaledVector(rRoad, -1.5);
     const roadYaw = Math.atan2(fRoad.x, fRoad.z);
 
-    // Determine Phase: ride -> park -> dismount -> walk -> home
+    // Helper to keep Bullet parked solidly on deployed kickstand + locked steering wheel!
+    const setParkedBullet = (roll = 0.16, ksDeploy = 1, steer = -0.34) => {
+      sb.bike.position.copy(parkWorldPos);
+      sb.bike.rotation.set(0, parkYaw, roll);
+      sb.bikeBody.position.y = 0;
+      sb.bikeBody.rotation.x = 0;
+      sb.kickstandPivot.rotation.set(1.85 * (1 - ksDeploy), -0.45 * (1 - ksDeploy), 0);
+      sb.steerPivot.rotation.y = steer;
+      sb.headlightSpot.intensity = 0.18;
+      sb.lensGlow.material.emissiveIntensity = 0.18;
+      sb.headHalo.material.opacity = 0.1;
+      sb.tailLightMat.emissiveIntensity = 0.1;
+      sb.tailHalo.material.opacity = 0.06;
+      sb.tailHalo.scale.setScalar(0.85);
+    };
+
+    // Determine Phase: ride -> park -> stand -> dismount -> pickup -> walk -> home
     let phaseName = "ride";
     let santaPoseMode = "ride";
     let santaPhase = 0;
     let walkSpeed = speed;
     let lookTarget = null;
+    let bikeSpeedAudio = speed;
+    let displaySpeed = speed;
 
     if (jt < RIDE_END) {
-      // Phase 1: Riding Highway
+      // Beat 0: Highway Ride (with front brake dive & bright red brake tail light when slowing!)
       phaseName = "ride";
+      engineStopFired = false;
+      standClunkFired = false;
       world.doorPivot.rotation.y = 0;
       world.foyerLight.intensity = 0;
       const turn = world.road.getTangentAt(Math.min(1, u + 0.015)).cross(fRoad).y;
+      const isBraking = jt > RIDE_END - BRAKE_DUR;
       sb.bike.position.copy(pRoad).setY(0.05);
       sb.bike.lookAt(pRoad.x + fRoad.x, 0.05, pRoad.z + fRoad.z);
       sb.bike.rotateZ(Math.max(-0.2, Math.min(0.2, turn * (speed / 8))));
-      sb.kickstand.visible = false;
+      sb.kickstandPivot.rotation.set(1.85, -0.45, 0);
+      const wantSteer = Math.max(-0.22, Math.min(0.22, turn * 2.2));
+      smoothSteer += (wantSteer - smoothSteer) * Math.min(1, dt * 7);
+      sb.steerPivot.rotation.y = smoothSteer;
       sb.headlightSpot.intensity = 3.2;
       sb.lensGlow.material.emissiveIntensity = 0.75;
       sb.headHalo.material.opacity = 0.42;
+      sb.tailLightMat.emissiveIntensity = isBraking ? 2.8 : 0.7;
+      sb.tailHalo.material.opacity = isBraking ? 0.95 : 0.35;
+      sb.tailHalo.scale.setScalar(isBraking ? 1.45 : 0.85);
 
       const k = Math.min(1, speed / 8);
-      sb.wheels.forEach((w) => (w.rotation.x += move / 0.75));
+      sb.wheels.forEach((w) => (w.rotation.x += move / 0.678));
       sb.bikeBody.position.y = Math.sin(t * 19) * 0.012 * k + Math.sin(t * 7) * 0.018 * k;
-      sb.bikeBody.rotation.x = jt > RIDE_END - BRAKE_DUR ? 0.025 : 0;
+      sb.bikeBody.rotation.x = isBraking ? 0.032 : 0;
 
       sb.santa.position.copy(sb.bike.position);
       sb.santa.quaternion.copy(sb.bike.quaternion);
+      prevBikePos = sb.bike.position.clone();
 
       if (jt > RIDE_END - 1.4 && !hornFired) {
         hornFired = true;
         audio.playHorn();
       }
     } else if (jt < PARK_END) {
-      // Phase 2: Pull smoothly onto courtyard parking bay & put kickstand down!
+      // Beat 1: Curve smoothly into courtyard bay, fork dive + rebound, real wheel rotation & drop both boots!
       phaseName = "park";
+      santaPoseMode = "stop";
       const pk = (jt - RIDE_END) / (PARK_END - RIDE_END);
-      const easePk = 1 - Math.pow(1 - pk, 2);
-      const parkPos = pRoad.clone().lerp(parkWorldPos, easePk);
-      const curYaw = roadYaw + (parkYaw - roadYaw) * easePk;
-      sb.bike.position.copy(parkPos).setY(0.05);
-      sb.bike.rotation.set(0, curYaw, pk > 0.65 ? ((pk - 0.65) / 0.35) * 0.11 : 0);
-      sb.kickstand.visible = pk > 0.6;
-      sb.headlightSpot.intensity = 3.2 * (1 - pk * 0.78);
-      sb.lensGlow.material.emissiveIntensity = 0.75 * (1 - pk * 0.6);
-      sb.headHalo.material.opacity = 0.42 * (1 - pk * 0.65);
+      santaPhase = pk;
+      // Decelerating ease-out along Bezier curve -> stops dead at pk = 1
+      const pathU = 1 - Math.pow(1 - pk, 2.2);
+      const parkPos = pullInCurve.getPoint(pathU);
+      const parkTan = pullInCurve.getTangent(pathU);
+      const curYaw = Math.atan2(parkTan.x, parkTan.z);
+      const actualDist = prevBikePos ? parkPos.distanceTo(prevBikePos) : 0;
+      prevBikePos = parkPos.clone();
 
-      sb.wheels.forEach((w) => (w.rotation.x += (1 - pk) * dt * 3));
+      sb.bike.position.copy(parkPos);
+      sb.bike.rotation.set(0, curYaw, 0);
+      sb.kickstandPivot.rotation.set(1.85, -0.45, 0);
+      // Steer gently into the pull-in turn, then straighten at stop
+      const nextTan = pullInCurve.getTangent(Math.min(1, pathU + 0.05));
+      const curveTurn = Math.atan2(nextTan.x * parkTan.z - nextTan.z * parkTan.x, nextTan.x * parkTan.x + nextTan.z * parkTan.z);
+      const wantSteer = Math.max(-0.28, Math.min(0.28, -curveTurn * 2.5 * (1 - sstep(0.75, 1, pk))));
+      smoothSteer += (wantSteer - smoothSteer) * Math.min(1, dt * 8);
+      sb.steerPivot.rotation.y = smoothSteer;
+
+      // Realistic front fork brake dive & gentle stop rebound!
+      const dive = Math.sin(sstep(0.3, 0.78, pk) * PI) * 0.045 * (1 - sstep(0.84, 1, pk));
+      sb.bikeBody.position.y = Math.sin(t * 14) * 0.006 * (1 - pk);
+      sb.bikeBody.rotation.x = dive;
+      sb.wheels.forEach((w) => (w.rotation.x += actualDist / 0.678));
+
+      const brakingNow = pk < 0.92;
+      sb.headlightSpot.intensity = 3.2 - pk * 1.4;
+      sb.lensGlow.material.emissiveIntensity = 0.75 - pk * 0.25;
+      sb.headHalo.material.opacity = 0.42 - pk * 0.14;
+      sb.tailLightMat.emissiveIntensity = brakingNow ? 2.8 : 0.7;
+      sb.tailHalo.material.opacity = brakingNow ? 0.95 : 0.35;
+      sb.tailHalo.scale.setScalar(brakingNow ? 1.45 : 0.85);
+
       sb.santa.position.copy(sb.bike.position);
       sb.santa.rotation.set(0, curYaw, 0);
-      walkSpeed = (1 - pk) * 3;
+      displaySpeed = actualDist / dt;
+      bikeSpeedAudio = displaySpeed;
+      walkSpeed = 0;
+    } else if (jt < STAND_END) {
+      // Beat 2: Engine kill switch -> heel kicks hinged side-stand down -> Bullet leans onto flat pad & bars lock!
+      phaseName = "stand";
+      santaPoseMode = "kickstand";
+      const ks = (jt - PARK_END) / (STAND_END - PARK_END);
+      santaPhase = ks;
+
+      if (ks > 0.08 && !engineStopFired) {
+        engineStopFired = true;
+        audio.playEngineStop();
+      }
+      if (ks > 0.65 && !standClunkFired) {
+        standClunkFired = true;
+        audio.playStandClunk();
+      }
+
+      const deploy = sstep(0.32, 0.66, ks);
+      const bounce = ks > 0.66 && ks < 0.76 ? Math.sin(((ks - 0.66) / 0.1) * PI) * 0.05 : 0;
+      const lean = sstep(0.68, 0.98, ks) * 0.16;
+      const barLock = lerpAngle(0, -0.34, sstep(0.7, 1.0, ks));
+      smoothSteer = barLock;
+
+      const fade = sstep(0.05, 0.65, ks);
+      sb.bike.position.copy(parkWorldPos);
+      sb.bike.rotation.set(0, parkYaw, lean);
+      sb.bikeBody.position.y = 0;
+      sb.bikeBody.rotation.x = 0;
+      sb.kickstandPivot.rotation.set(1.85 * (1 - deploy) + bounce, -0.45 * (1 - deploy), 0);
+      sb.steerPivot.rotation.y = barLock;
+      sb.headlightSpot.intensity = 1.8 * (1 - fade * 0.9);
+      sb.lensGlow.material.emissiveIntensity = 0.5 * (1 - fade * 0.64);
+      sb.headHalo.material.opacity = 0.28 * (1 - fade * 0.64);
+      sb.tailLightMat.emissiveIntensity = 0.7 * (1 - fade * 0.85);
+      sb.tailHalo.material.opacity = 0.35 * (1 - fade * 0.82);
+
+      // Keep Santa seated & gently leaning into the parked bike while steadying bars
+      sb.santa.position.copy(parkWorldPos);
+      sb.santa.rotation.set(0, parkYaw, lean * 0.4);
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
+      walkSpeed = 0;
     } else if (jt < DISMOUNT_END) {
-      // Phase 3: Bike parked on kickstand; Santa dismounts smoothly onto courtyard stones!
+      // Beat 3: Bike solidly on side stand; Santa shifts weight & swings far (+X) leg high over saddle!
       phaseName = "dismount";
       santaPoseMode = "dismount";
-      santaPhase = (jt - PARK_END) / (DISMOUNT_END - PARK_END);
-      sb.bike.position.copy(parkWorldPos).setY(0.05);
-      sb.bike.rotation.set(0, parkYaw, 0.11);
-      sb.kickstand.visible = true;
-      sb.headlightSpot.intensity = 0.4;
-      sb.lensGlow.material.emissiveIntensity = 0.28;
-      sb.headHalo.material.opacity = 0.16;
-
-      const stepLeft = Math.sin(santaPhase * PI * 0.5);
-      sb.santa.position.copy(parkWorldPos).lerp(dismountStartPos, stepLeft);
+      const dm = (jt - STAND_END) / (DISMOUNT_END - STAND_END);
+      santaPhase = dm;
+      setParkedBullet(0.16, 1, -0.34);
+      smoothSteer = -0.34;
+      // Anchor Santa vertical at cobblestone height right beside parked Bullet — ZERO bike clipping!
+      sb.santa.position.set(parkWorldPos.x, 0.085, parkWorldPos.z);
       sb.santa.rotation.set(0, parkYaw, 0);
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
+      walkSpeed = 0;
+    } else if (jt < PICKUP_END) {
+      // Beat 4: Unhook glowing brass lantern from Bullet's -X rear carrier & turn smoothly toward porch steps!
+      phaseName = "pickup";
+      santaPoseMode = "pickup";
+      const pk2 = (jt - DISMOUNT_END) / (PICKUP_END - DISMOUNT_END);
+      santaPhase = pk2;
+      setParkedBullet(0.16, 1, -0.34);
+      smoothSteer = -0.34;
+
+      const houseWalkYaw = Math.atan2(porchBasePos.x - dismountStartPos.x, porchBasePos.z - dismountStartPos.z);
+      const turnToHouse = sstep(0.75, 1.0, pk2);
+      sb.santa.position.copy(dismountStartPos);
+      sb.santa.rotation.set(0, lerpAngle(pickupFacingYaw, houseWalkYaw, turnToHouse), 0);
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
       walkSpeed = 0;
     } else if (jt < WALK_END) {
-      // Phase 4: Santa walks across snowy courtyard & up steps into Santa's House!
+      // Beat 5: Walk cleanly across cobblestones & up porch steps into Santa's House!
       phaseName = "walk";
       santaPoseMode = "walk";
-      sb.bike.position.copy(parkWorldPos).setY(0.05);
-      sb.bike.rotation.set(0, parkYaw, 0.11);
-      sb.kickstand.visible = true;
-      sb.headlightSpot.intensity = 0.4;
-      sb.lensGlow.material.emissiveIntensity = 0.28;
-      sb.headHalo.material.opacity = 0.16;
-      const wk = (jt - DISMOUNT_END) / (WALK_END - DISMOUNT_END);
+      setParkedBullet(0.16, 1, -0.34);
+      const wk = (jt - PICKUP_END) / (WALK_END - PICKUP_END);
       let pos;
-      if (wk < 0.56) {
-        pos = dismountStartPos.clone().lerp(porchBasePos, wk / 0.56);
-      } else if (wk < 0.78) {
-        pos = porchBasePos.clone().lerp(porchStepPos, (wk - 0.56) / 0.22);
+      if (wk < 0.28) {
+        pos = dismountStartPos.clone().lerp(walkClearPos, wk / 0.28);
+      } else if (wk < 0.58) {
+        pos = walkClearPos.clone().lerp(porchBasePos, (wk - 0.28) / 0.30);
+      } else if (wk < 0.79) {
+        pos = porchBasePos.clone().lerp(porchStepPos, (wk - 0.58) / 0.21);
       } else {
-        pos = porchStepPos.clone().lerp(porchTopPos, (wk - 0.78) / 0.22);
+        pos = porchStepPos.clone().lerp(porchTopPos, (wk - 0.79) / 0.21);
       }
       sb.santa.position.copy(pos);
 
-      const targetHeading = Math.atan2(porchTopPos.x - dismountStartPos.x, porchTopPos.z - dismountStartPos.z);
+      const segYaw =
+        wk < 0.28
+          ? Math.atan2(walkClearPos.x - dismountStartPos.x, walkClearPos.z - dismountStartPos.z)
+          : Math.atan2(porchTopPos.x - walkClearPos.x, porchTopPos.z - walkClearPos.z);
       const turnBack = wk > 0.85 ? (wk - 0.85) / 0.15 : 0;
       const homeYaw = Math.atan2(houseFacingPos.x - porchTopPos.x, houseFacingPos.z - porchTopPos.z);
-      sb.santa.rotation.set(0, targetHeading + (homeYaw - targetHeading) * turnBack, 0);
+      sb.santa.rotation.set(0, lerpAngle(segYaw, homeYaw, turnBack), 0);
       walkSpeed = wk > 0.92 ? 0 : 2.6;
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
 
       // Open Santa's Front Door smoothly INWARD (+1.45 rad) & light warm hearth foyer!
       const doorOpen = Math.max(0, Math.min(1, (wk - 0.25) / 0.45));
       world.doorPivot.rotation.y = doorOpen * 1.45;
       world.foyerLight.intensity = doorOpen * 1.35;
     } else {
-      // Finale: Santa celebrates on his glowing house porch beside parked Bullet!
+      // Beat 6: Finale celebration on glowing house porch beside parked Bullet!
       phaseName = "home";
       santaPoseMode = "walk";
-      sb.bike.position.copy(parkWorldPos).setY(0.05);
-      sb.bike.rotation.set(0, parkYaw, 0.11);
-      sb.kickstand.visible = true;
-      sb.headlightSpot.intensity = 0.4;
-      sb.lensGlow.material.emissiveIntensity = 0.28;
-      sb.headHalo.material.opacity = 0.16;
+      setParkedBullet(0.16, 1, -0.34);
       sb.santa.position.copy(porchTopPos);
       const homeYaw = Math.atan2(houseFacingPos.x - porchTopPos.x, houseFacingPos.z - porchTopPos.z);
       sb.santa.rotation.set(0, homeYaw, 0);
       walkSpeed = 0;
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
       world.doorPivot.rotation.y = 1.45;
       world.foyerLight.intensity = 1.35;
     }
 
     // Carol proximity & cheer trigger
     const carol = phaseName === "ride" && u > 0.31 && u < 0.445;
-    const arrived = phaseName === "dismount" || phaseName === "walk" || phaseName === "home";
-    const cheer = carol || arrived;
+    const arrived = phaseName === "pickup" || phaseName === "walk" || phaseName === "home";
+    const cheer = carol || phaseName === "home";
     if (cheer && !wasCheer) audio.playHoHo();
     wasCheer = cheer;
 
@@ -521,9 +695,10 @@
       carol,
       arrived,
       lookTargetWorld: lookTarget,
+      steerAngle: smoothSteer,
     });
 
-    // Distance-based smooth Carol music fade (low at distance, loud near Carol Chalet & Kerala troupe, fades as Santa rides away)
+    // Distance-based smooth Carol music fade
     const ramp = (a, b) => Math.min(1, Math.max(0, (u - a) / (b - a)));
     const wantCarol =
       phaseName === "ride"
@@ -531,10 +706,10 @@
         : 0;
     smoothCarolVol += (wantCarol - smoothCarolVol) * Math.min(1, dt * 2.5);
     audio.setState({
-      engineActive: phaseName === "ride" || (phaseName === "park" && jt < PARK_END - 0.6),
-      bikeSpeed: speed,
+      engineActive: phaseName === "ride" || phaseName === "park" || (phaseName === "stand" && jt < PARK_END + 0.14),
+      bikeSpeed: bikeSpeedAudio,
       carolVol: smoothCarolVol,
-      finaleMode: arrived,
+      finaleMode: phaseName === "walk" || phaseName === "home",
     });
 
     // Smooth cinematic camera cuts
@@ -547,7 +722,11 @@
     if ((Math.abs(shotId - lastShot) > 0 && camP.distanceTo(cp) < 1.5) || lastShot < 0) lastShot = shotId;
 
     fillLight.position.copy(camP);
-    fillLight.intensity = shotId === 12 || shotId === 3 || arrived || carol ? 0.28 : 0;
+    fillLight.intensity = carol
+      ? 0.48
+      : shotId === 12 || shotId === 3 || shotId === 19 || shotId === 16 || shotId === 21 || arrived
+      ? 0.3
+      : 0;
     cam.position.copy(camP);
     world.lamps.forEach((q) => {
       const dx = cam.position.x - q.x, dz = cam.position.z - q.z, d = Math.hypot(dx, dz);
@@ -572,7 +751,7 @@
       carol,
       (popVol) => audio.playFireworkPop(popVol)
     );
-    updateHud(u, speed * 3.6, phaseName);
+    updateHud(u, displaySpeed * 3.6, phaseName);
     ren.render(scene, cam);
   }
 
