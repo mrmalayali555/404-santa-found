@@ -513,6 +513,33 @@ canvas {
   display: none;
 }
 
+.santa-toast {
+  position: fixed;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  z-index: 22;
+  padding: 7px 15px;
+  border-radius: 999px;
+  background: var(--glass-bg-strong);
+  border: 1px solid rgba(232, 197, 123, 0.42);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 18px rgba(232, 197, 123, 0.14);
+  color: #f8ecd0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.santa-toast.hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+}
+
 @media (max-width: 1024px) {
   .coords-tag,
   .divider,

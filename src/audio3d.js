@@ -366,6 +366,102 @@
       });
       this._playBuf(this.noiseBuf, now + 0.05, 0.05, this.comp, "bandpass", 1800);
     }
+
+    playBoopSneeze() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      // Cute boop
+      const boop = this.ctx.createOscillator();
+      const bg = this.ctx.createGain();
+      boop.type = "sine";
+      boop.frequency.setValueAtTime(420, now);
+      boop.frequency.exponentialRampToValueAtTime(760, now + 0.075);
+      bg.gain.setValueAtTime(0.22, now);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      boop.connect(bg).connect(this.comp);
+      boop.start(now);
+      boop.stop(now + 0.12);
+      // Inhale gasp ("ah-") then comic sneeze ("-CHOO!")
+      this._playBuf(this.noiseBuf, now + 0.16, 0.09, this.comp, "bandpass", 1600);
+      this._playBuf(this.noiseBuf, now + 0.38, 0.28, this.comp, "bandpass", 2400);
+      this._playBuf(this.noiseBuf, now + 0.40, 0.18, this.comp, "highpass", 4200);
+      const choo = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      choo.type = "triangle";
+      choo.frequency.setValueAtTime(460, now + 0.36);
+      choo.frequency.exponentialRampToValueAtTime(140, now + 0.56);
+      cg.gain.setValueAtTime(0.18, now + 0.36);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      choo.connect(cg).connect(this.comp);
+      choo.start(now + 0.36);
+      choo.stop(now + 0.6);
+    }
+
+    playJingle() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      [0, 0.09, 0.18, 0.31].forEach((d, i) => {
+        const f = [2093, 2637, 2349, 3136][i];
+        this._playTone(f, now + d, 0.26, 0.11, "sine", 8000, this.comp);
+        this._playBuf(this.noiseBuf, now + d, 0.055, this.comp, "highpass", 6500);
+      });
+    }
+
+    playTwinkle() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      [1318, 1760, 2637].forEach((f, i) => {
+        this._playTone(f, now + i * 0.065, 0.28, 0.1, "triangle", 7500, this.comp);
+      });
+    }
+
+    playChuckle() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      this._playBuf(this.noiseBuf, now, 0.05, this.comp, "bandpass", 1400);
+      [0.08, 0.26].forEach((d, i) => {
+        const osc = this.ctx.createOscillator();
+        const filt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(192 + i * 18, now + d);
+        osc.frequency.exponentialRampToValueAtTime(128, now + d + 0.15);
+        filt.type = "bandpass";
+        filt.frequency.value = 580;
+        filt.Q.value = 2.4;
+        g.gain.setValueAtTime(0.001, now + d);
+        g.gain.linearRampToValueAtTime(0.28, now + d + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.16);
+        osc.connect(filt).connect(g).connect(this.comp);
+        osc.start(now + d);
+        osc.stop(now + d + 0.18);
+      });
+    }
+
+    playLanternChime() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      [587.3, 784.0, 987.8, 1174.7, 1568.0].forEach((f, i) => {
+        this._playTone(f, now + i * 0.06, 0.55, 0.1, "sine", 7000, this.comp);
+      });
+    }
+
+    playBootTap() {
+      if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      [0, 0.17].forEach((d, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(240 + i * 65, now + d);
+        osc.frequency.exponentialRampToValueAtTime(95, now + d + 0.11);
+        g.gain.setValueAtTime(0.28, now + d);
+        g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.13);
+        osc.connect(g).connect(this.comp);
+        osc.start(now + d);
+        osc.stop(now + d + 0.14);
+      });
+    }
   }
 
   global.AudioEngine3D = AudioEngine3D;

@@ -46,6 +46,7 @@
   const coordsText = $("coords-text");
   const fpsReadout = $("fps-readout");
   const audioHint = $("audio-hint");
+  const santaToast = $("santa-toast");
   const progressFill = $("progress-fill");
   const progressTrack = $("progress-track");
   const stageBtns = Array.from(document.querySelectorAll(".stage-pill"));
@@ -72,6 +73,7 @@
   const WALK_TO_SLEIGH_END = 40.6;// walk across cobblestones toward the red-and-gold sleigh & 4 reindeer
   const GREET_SLEIGH_END = 45.4;  // stop beside sleigh, look happily at the reindeer & wave enthusiastically!
   const WALK_HOME_END = 50.4;     // walk back to house steps & climb porch as door opens inward
+  const HERO_START = 54.8;        // after waving on porch, stop waving & zoom smoothly into Interactive Hero Santa!
   const STOP_U = 0.965;
 
   let jt = 0;
@@ -163,14 +165,17 @@
       const presetU = norm < 0.12 ? 0.085 : norm < 0.28 ? 0.175 : norm < 0.45 ? 0.385 : (norm / 0.72) * 0.9;
       jt = uToJt(presetU);
       lastU = roadU(jt);
-    } else if (norm < 0.85) {
+    } else if (norm < 0.84) {
       jt = RIDE_END - 0.1;
       lastU = roadU(jt);
-    } else if (norm < 0.96) {
+    } else if (norm < 0.91) {
       jt = WALK_TO_SLEIGH_END + 0.15;
       lastU = STOP_U;
+    } else if (norm < 0.98) {
+      jt = WALK_HOME_END + 0.3;
+      lastU = STOP_U;
     } else {
-      jt = WALK_HOME_END + 0.5;
+      jt = HERO_START + 0.2;
       lastU = STOP_U;
     }
     lastShot = -1;
@@ -225,7 +230,7 @@
     btnBlueprint.classList.toggle("active", wireframeOn);
     [sb.santa, sb.bike].forEach((grp) => {
       grp.traverse((obj) => {
-        if (obj.isMesh && obj.material && !Array.isArray(obj.material)) {
+        if (obj.isMesh && !obj.userData.santaPart && obj.material && !Array.isArray(obj.material)) {
           obj.material.wireframe = wireframeOn;
         }
       });
@@ -338,6 +343,10 @@
       // Grand wide celebration shot: full cabin roof, chimney smoke, open foyer, Santa, elves, Bullet, sleigh & 4 reindeer!
       return [18, world.houseGroup.localToWorld(V(2.2, 5.4, 35.6)), world.houseGroup.localToWorld(V(3.8, 4.9, 2.5))];
     }
+    if (phaseName === "hero") {
+      // Intimate Interactive Talking-Tom Hero Portrait (hat pom-pom to riding boots 100% visible & clickable!)
+      return [24, world.houseGroup.localToWorld(V(0.65, 2.55, 9.7)), world.houseGroup.localToWorld(V(0.0, 2.35, 3.85))];
+    }
 
     // Highway Ride Shots
     if (u < 0.045) {
@@ -366,7 +375,9 @@
 
   function updateHud(u, speedKmh, phaseName) {
     const activeStage =
-      phaseName === "home"
+      phaseName === "hero"
+        ? 7
+        : phaseName === "home"
         ? 6
         : phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk"
         ? 5
@@ -382,20 +393,24 @@
 
     stageBtns.forEach((b, i) => b.classList.toggle("on", i <= activeStage));
     let progressPct = 0;
-    if (phaseName === "home") progressPct = 100;
+    if (phaseName === "hero") progressPct = 100;
+    else if (phaseName === "home") progressPct = 94 + Math.min(6, ((jt - WALK_HOME_END) / (HERO_START - WALK_HOME_END)) * 6);
     else if (phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk") {
-      progressPct = 83.3 + Math.min(16.7, ((jt - PICKUP_END) / (WALK_HOME_END - PICKUP_END)) * 16.7);
+      progressPct = 82 + Math.min(12, ((jt - PICKUP_END) / (WALK_HOME_END - PICKUP_END)) * 12);
     } else if (phaseName !== "ride") {
-      progressPct = 66.7 + Math.min(16.6, ((jt - RIDE_END) / (PICKUP_END - RIDE_END)) * 16.6);
-    } else if (u < 0.085) progressPct = (u / 0.085) * 16.7;
-    else if (u < 0.175) progressPct = 16.7 + ((u - 0.085) / 0.09) * 16.7;
-    else if (u < 0.385) progressPct = 33.4 + ((u - 0.175) / 0.21) * 16.6;
-    else progressPct = 50.0 + Math.min(16.7, ((u - 0.385) / (STOP_U - 0.385)) * 16.7);
+      progressPct = 68 + Math.min(14, ((jt - RIDE_END) / (PICKUP_END - RIDE_END)) * 14);
+    } else if (u < 0.085) progressPct = (u / 0.085) * 16;
+    else if (u < 0.175) progressPct = 16 + ((u - 0.085) / 0.09) * 16;
+    else if (u < 0.385) progressPct = 32 + ((u - 0.175) / 0.21) * 18;
+    else progressPct = 50 + Math.min(18, ((u - 0.385) / (STOP_U - 0.385)) * 18);
     progressFill.style.width = `${progressPct}%`;
 
-    const isFound = phaseName === "pickup" || phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk" || phaseName === "home";
+    const isFound = phaseName === "pickup" || phaseName === "to_sleigh" || phaseName === "greet_sleigh" || phaseName === "walk" || phaseName === "home" || phaseName === "hero";
     statusDot.classList.toggle("scanning", !isFound);
-    if (phaseName === "home") {
+    if (phaseName === "hero") {
+      statusText.textContent = "INTERACTIVE SANTA — TAP TO PLAY!";
+      coordsText.textContent = "90.0000° N • HERO MODE";
+    } else if (phaseName === "home") {
       statusText.textContent = "404: SANTA FOUND — HOME!";
       coordsText.textContent = "90.0000° N • ARRIVED";
     } else if (phaseName === "walk") {
@@ -445,6 +460,144 @@
     minimapCtx.arc(47 + mp.x * 1.55, (mp.z + 230) * 0.47 + 8, 4.2, 0, PI * 2);
     minimapCtx.fill();
   }
+
+  // Interactive Talking-Tom Raycaster, Cursor Gaze Tracking, Sparkle Bursts & Belly Combo Easter Egg
+  const raycaster = new T.Raycaster();
+  const pointerNDC = new T.Vector2();
+  const cursorLook = { x: 0, y: 0 };
+  let hoveredPart = null;
+  let hoverLabelText = "";
+  let toastTimer = 0;
+  let hasInteracted = false;
+  let bellyHits = 0;
+  let lastBellyHit = 0;
+  let downX = 0;
+  let downY = 0;
+
+  const HOVER_HINTS = {
+    hat: "🔔 Tap Hat — Jingle Pom-Pom!",
+    nose: "👃 Tap Nose — Boop & Achoo!",
+    eyes: "😉 Tap Glasses — Playful Wink!",
+    beard: "🎅 Stroke Beard — Warm Chuckle!",
+    belly: "🤣 Tap Belly — Tickle Ho Ho Ho!",
+    hand: "👋 Tap Hand — Wave Hello!",
+    lantern: "🏮 Tap Lantern — Starlight Magic!",
+    boots: "🥾 Tap Boots — Boot-Tap Hop!",
+  };
+
+  // Juicy 3D sparkle burst spawned right at clicked body part!
+  const TOUCH_SPARK_N = 32;
+  const touchSparkArr = new Float32Array(TOUCH_SPARK_N * 3);
+  const touchSparkVel = new Float32Array(TOUCH_SPARK_N * 3);
+  let touchSparkLife = 0;
+  const touchSparkGeo = new T.BufferGeometry();
+  touchSparkGeo.setAttribute("position", new T.BufferAttribute(touchSparkArr, 3));
+  const sparkCanvas = document.createElement("canvas");
+  sparkCanvas.width = sparkCanvas.height = 32;
+  const sg = sparkCanvas.getContext("2d");
+  const sgr = sg.createRadialGradient(16, 16, 0, 16, 16, 16);
+  sgr.addColorStop(0, "rgba(255,250,210,1)");
+  sgr.addColorStop(0.4, "rgba(245,205,115,0.85)");
+  sgr.addColorStop(1, "rgba(245,205,115,0)");
+  sg.fillStyle = sgr;
+  sg.fillRect(0, 0, 32, 32);
+  const touchSparkMat = new T.PointsMaterial({
+    size: 0.34,
+    map: new T.CanvasTexture(sparkCanvas),
+    color: 0xffe8a3,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  const touchSparkPts = new T.Points(touchSparkGeo, touchSparkMat);
+  touchSparkPts.frustumCulled = false;
+  scene.add(touchSparkPts);
+
+  function spawnTouchSparks(worldPt, isFrost = false) {
+    touchSparkMat.color.setHex(isFrost ? 0xdff2ff : 0xffe8a3);
+    const spPos = touchSparkGeo.attributes.position.array;
+    for (let i = 0; i < TOUCH_SPARK_N; i++) {
+      const j = i * 3;
+      spPos[j] = worldPt.x;
+      spPos[j + 1] = worldPt.y;
+      spPos[j + 2] = worldPt.z;
+      const a = Math.random() * PI * 2;
+      const spd = 0.8 + Math.random() * 1.9;
+      touchSparkVel[j] = Math.cos(a) * spd;
+      touchSparkVel[j + 1] = 0.7 + Math.random() * 1.8;
+      touchSparkVel[j + 2] = Math.sin(a) * spd * 0.8;
+    }
+    touchSparkGeo.attributes.position.needsUpdate = true;
+    touchSparkLife = 0.85;
+  }
+
+  function showToast(msg, sec = 2.1) {
+    if (!santaToast) return;
+    santaToast.textContent = msg;
+    santaToast.classList.remove("hidden");
+    toastTimer = sec;
+  }
+
+  function pickSantaPart(clientX, clientY) {
+    const rect = ren.domElement.getBoundingClientRect();
+    pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, cam);
+    const hits = raycaster.intersectObjects(sb.hitTargets, false);
+    if (!hits.length) return null;
+    return hits[0];
+  }
+
+  ren.domElement.addEventListener("pointermove", (e) => {
+    const hit = pickSantaPart(e.clientX, e.clientY);
+    cursorLook.x = pointerNDC.x;
+    cursorLook.y = pointerNDC.y;
+    const part = hit ? hit.object.userData.santaPart : null;
+    if (part !== hoveredPart) {
+      hoveredPart = part;
+      sb.setHoverPart(part);
+      ren.domElement.style.cursor = part ? "pointer" : "default";
+      hoverLabelText = part ? HOVER_HINTS[part] || "" : "";
+    }
+  });
+
+  ren.domElement.addEventListener("pointerdown", (e) => {
+    downX = e.clientX;
+    downY = e.clientY;
+  });
+
+  ren.domElement.addEventListener("pointerup", (e) => {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) return;
+    const hit = pickSantaPart(e.clientX, e.clientY);
+    if (!hit) return;
+    const part = hit.object.userData.santaPart;
+    const meta = sb.triggerReaction(part);
+    if (!meta) return;
+    hasInteracted = true;
+    spawnTouchSparks(hit.point, part === "nose" || part === "beard");
+    audio.unlockNow();
+    if (part === "nose") audio.playBoopSneeze();
+    else if (part === "hat") audio.playJingle();
+    else if (part === "eyes") audio.playTwinkle();
+    else if (part === "beard") audio.playChuckle();
+    else if (part === "lantern") audio.playLanternChime();
+    else if (part === "boots") audio.playBootTap();
+    else audio.playHoHo();
+
+    if (part === "belly") {
+      if (t - lastBellyHit < 4.0) bellyHits++;
+      else bellyHits = 1;
+      lastBellyHit = t;
+      if (bellyHits >= 3) {
+        bellyHits = 0;
+        [-13, 13].forEach((sx) => world.launchCelebrationBurst(world.houseGroup.localToWorld(V(sx, 2.5, -3))));
+        showToast("🎉 MEGA HO HO HO! Bonus fireworks!", 2.8);
+        return;
+      }
+    }
+    showToast(meta.caption, meta.dur + 0.35);
+  });
 
   // Main Animation Loop
   const fillLight = new T.PointLight(0xffd2a0, 0, 10, 2);
@@ -742,9 +895,22 @@
       const doorOpen = Math.max(0, Math.min(1, (wk - 0.28) / 0.44));
       world.doorPivot.rotation.y = doorOpen * 1.45;
       world.foyerLight.intensity = doorOpen * 1.35;
-    } else {
+    } else if (jt < HERO_START) {
       // Beat 8: Finale celebration on glowing house porch beside parked Bullet & reindeer team!
       phaseName = "home";
+      santaPoseMode = "walk";
+      setParkedBullet(0.16, 1, -0.34);
+      sb.santa.position.copy(porchTopPos);
+      const homeYaw = Math.atan2(houseFacingPos.x - porchTopPos.x, houseFacingPos.z - porchTopPos.z);
+      sb.santa.rotation.set(0, homeYaw, 0);
+      walkSpeed = 0;
+      displaySpeed = 0;
+      bikeSpeedAudio = 0;
+      world.doorPivot.rotation.y = 1.45;
+      world.foyerLight.intensity = 1.35;
+    } else {
+      // Beat 9: Hero Interactive Showcase — Santa lowers his waving arm & reacts to every click/tap like Talking Tom!
+      phaseName = "hero";
       santaPoseMode = "walk";
       setParkedBullet(0.16, 1, -0.34);
       sb.santa.position.copy(porchTopPos);
@@ -760,12 +926,48 @@
     // Carol proximity & cheer trigger
     const carol = phaseName === "ride" && u > 0.31 && u < 0.445;
     const greetSleigh = phaseName === "greet_sleigh";
-    const arrived = phaseName === "pickup" || phaseName === "to_sleigh" || greetSleigh || phaseName === "walk" || phaseName === "home";
+    const idleRelaxed = phaseName === "hero";
+    const arrived = phaseName === "pickup" || phaseName === "to_sleigh" || greetSleigh || phaseName === "walk" || phaseName === "home" || idleRelaxed;
     const cheer = carol || phaseName === "home";
     if (cheer && !wasCheer) audio.playHoHo();
     wasCheer = cheer;
 
     if (carol) lookTarget = world.troupeAt();
+
+    // Update interactive Santa toast hint during Hero mode
+    if (santaToast) {
+      if (uiHidden) {
+        santaToast.classList.add("hidden");
+      } else if (toastTimer > 0) {
+        toastTimer -= dt;
+        santaToast.classList.remove("hidden");
+      } else if (idleRelaxed && hoverLabelText) {
+        santaToast.textContent = hoverLabelText;
+        santaToast.classList.remove("hidden");
+      } else if (idleRelaxed && !hasInteracted) {
+        santaToast.textContent = "✨ Tap Santa! Hat • Nose • Glasses • Beard • Belly • Lantern • Hand • Boots";
+        santaToast.classList.remove("hidden");
+      } else {
+        santaToast.classList.add("hidden");
+      }
+    }
+
+    // Update 3D click sparkle burst particles
+    if (touchSparkLife > 0) {
+      touchSparkLife -= dt;
+      const spPos = touchSparkGeo.attributes.position.array;
+      for (let i = 0; i < TOUCH_SPARK_N; i++) {
+        const j = i * 3;
+        touchSparkVel[j + 1] -= 3.2 * dt;
+        spPos[j] += touchSparkVel[j] * dt;
+        spPos[j + 1] += touchSparkVel[j + 1] * dt;
+        spPos[j + 2] += touchSparkVel[j + 2] * dt;
+      }
+      touchSparkGeo.attributes.position.needsUpdate = true;
+      touchSparkMat.opacity = Math.max(0, touchSparkLife / 0.85);
+    } else {
+      touchSparkMat.opacity = 0;
+    }
 
     sb.updatePose({
       mode: santaPoseMode,
@@ -776,6 +978,8 @@
       carol,
       arrived,
       greetSleigh,
+      idleRelaxed,
+      cursorLook,
       lookTargetWorld: lookTarget,
       steerAngle: smoothSteer,
     });
@@ -791,7 +995,7 @@
       engineActive: phaseName === "ride" || phaseName === "park" || (phaseName === "stand" && jt < PARK_END + 0.14),
       bikeSpeed: bikeSpeedAudio,
       carolVol: smoothCarolVol,
-      finaleMode: phaseName === "walk" || phaseName === "home",
+      finaleMode: phaseName === "walk" || phaseName === "home" || idleRelaxed,
     });
 
     // Smooth cinematic camera cuts
@@ -804,7 +1008,7 @@
     if ((Math.abs(shotId - lastShot) > 0 && camP.distanceTo(cp) < 1.5) || lastShot < 0) lastShot = shotId;
 
     fillLight.position.copy(camP);
-    fillLight.intensity = carol
+    fillLight.intensity = carol || shotId === 24
       ? 0.48
       : shotId === 12 || shotId === 3 || shotId === 19 || shotId === 16 || shotId === 21 || shotId === 22 || shotId === 23 || arrived
       ? 0.3

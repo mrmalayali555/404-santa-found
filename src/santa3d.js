@@ -1130,9 +1130,60 @@
     const pom = S(0.092, hairM, 0.42, 0.11, -0.24, head);
     fluff(pom, V(0, 0, 0), 0.078, 175);
 
-    // Pose updater supporting "ride", "dismount", and "walk" + expressions!
+    // Lightweight Invisible Raycast Hitboxes for Talking-Tom Interactive Touch Zones
+    const hitMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const hitTargets = [];
+    const addHit = (geo, part, x, y, z, parent) => {
+      const hm = new T.Mesh(geo, hitMat);
+      hm.position.set(x, y, z);
+      hm.userData.santaPart = part;
+      parent.add(hm);
+      hitTargets.push(hm);
+      return hm;
+    };
+    addHit(new T.SphereGeometry(0.095, 10, 8), "nose", 0, -0.036, 0.325, head);
+    addHit(new T.BoxGeometry(0.34, 0.14, 0.16), "eyes", 0, 0.035, 0.33, head);
+    addHit(new T.SphereGeometry(0.28, 12, 10), "beard", 0, -0.24, 0.17, head).scale.set(1.12, 1.0, 0.85);
+    addHit(new T.SphereGeometry(0.31, 12, 10), "hat", 0.08, 0.33, -0.05, head);
+    addHit(new T.SphereGeometry(0.16, 10, 8), "hat", 0.42, 0.11, -0.24, head);
+    addHit(new T.SphereGeometry(0.56, 14, 10), "belly", 0, 1.92, -0.26, torsoGroup).scale.set(1.02, 1.0, 0.92);
+    addHit(new T.SphereGeometry(0.28, 10, 8), "lantern", 0, -0.1, 0.04, lanternGroup);
+    addHit(new T.SphereGeometry(0.25, 10, 8), "hand", 0, 0.14, 0, arms[1].g);
+    legs.forEach((l) => addHit(new T.SphereGeometry(0.25, 10, 8), "boots", 0, 0.04, 0.08, l.boot));
+
+    // Pose updater supporting "ride", "dismount", "walk", relaxed Hero Idle, cursor gaze & Talking-Tom reactions!
     let forcedExpression = "auto";
     let waveImpulse = 0;
+    let armWaveBlend = 1;
+    let activeReaction = null;
+    let reactionTimer = 0;
+    let reactionDur = 1;
+    let hoveredPart = null;
+
+    // Frame-rate-independent Hooke's Law spring-damper solver for organic tactile squash/stretch!
+    const makeSpring = (k, d) => ({ x: 0, v: 0, k, d });
+    const stepSpring = (sp, target, dt) => {
+      const f = -sp.k * (sp.x - target) - sp.d * sp.v;
+      sp.v += f * dt;
+      sp.x += sp.v * dt;
+      return sp.x;
+    };
+    const bellySpring = makeSpring(190, 11);
+    const hopSpring = makeSpring(220, 13);
+    const nodSpring = makeSpring(170, 12);
+    const pomSpring = makeSpring(150, 9);
+    const lanternLightRef = lanternGroup.children.find((ch) => ch.isPointLight);
+
+    const REACTION_META = {
+      hat: { dur: 1.5, caption: "🔔 Jingle-jingle! Mind the pom-pom!" },
+      nose: { dur: 1.75, caption: "👃 Boop! Ha-ha... A-CHOO!" },
+      eyes: { dur: 1.6, caption: "😉 Catching snowflakes in my glasses!" },
+      beard: { dur: 1.65, caption: "🎅 Soft as fresh North Pole snow!" },
+      belly: { dur: 2.0, caption: "🤣 Ho Ho Ho! That tickles!" },
+      hand: { dur: 2.2, caption: "👋 Merry Christmas from 404 Found!" },
+      lantern: { dur: 1.85, caption: "🏮 North Pole starlight magic!" },
+      boots: { dur: 1.55, caption: "🥾 Hey! Those are my Bullet riding boots!" },
+    };
 
     function setExpression(expr) {
       forcedExpression = expr;
@@ -1140,6 +1191,28 @@
 
     function triggerWave() {
       waveImpulse = 2.6;
+    }
+
+    function setHoverPart(part) {
+      hoveredPart = part;
+    }
+
+    function triggerReaction(part) {
+      const meta = REACTION_META[part];
+      if (!meta) return null;
+      activeReaction = part;
+      reactionDur = meta.dur;
+      reactionTimer = meta.dur;
+      if (part === "belly") bellySpring.v += 11.5;
+      else if (part === "boots") hopSpring.v += 4.6;
+      else if (part === "hat") {
+        pomSpring.v += 14.0;
+        nodSpring.v += 4.2;
+      } else if (part === "nose") nodSpring.v -= 5.0;
+      else if (part === "beard") nodSpring.v += 2.2;
+      else if (part === "hand") waveImpulse = 2.2;
+      else if (part === "lantern") hopSpring.v += 1.4;
+      return meta;
     }
 
     // Realistic smoothstep helper + 3D leg swing-over curve (high above saddle, clearing tank & rear sack!)
@@ -1161,8 +1234,37 @@
       return V(gx * c + gz * sn, 1.98, 0.82 - gx * sn + gz * c);
     };
 
-    function updatePose({ mode, phase = 0, speed, t, dt, carol, arrived, greetSleigh = false, lookTargetWorld, steerAngle = 0 }) {
+    function updatePose({
+      mode,
+      phase = 0,
+      speed,
+      t,
+      dt,
+      carol,
+      arrived,
+      greetSleigh = false,
+      idleRelaxed = false,
+      cursorLook = null,
+      lookTargetWorld,
+      steerAngle = 0,
+    }) {
       if (waveImpulse > 0) waveImpulse = Math.max(0, waveImpulse - dt);
+      if (reactionTimer > 0) {
+        reactionTimer = Math.max(0, reactionTimer - dt);
+        if (reactionTimer === 0) activeReaction = null;
+      }
+      const rProg = activeReaction ? 1 - reactionTimer / reactionDur : 0;
+      const bSq = stepSpring(bellySpring, 0, dt);
+      const hopY = Math.max(-0.04, stepSpring(hopSpring, 0, dt));
+      const nodX = stepSpring(nodSpring, 0, dt);
+      const pomX = stepSpring(pomSpring, 0, dt);
+
+      // Tactile belly jiggle & gentle breathing
+      const breath = Math.sin(t * 2.1) * 0.018;
+      belly.scale.set(1.02 + bSq * 0.055 + breath, 1.12 - bSq * 0.045 + breath * 0.6, 0.96 + bSq * 0.065 + breath);
+      if (lanternLightRef) {
+        lanternLightRef.intensity = activeReaction === "lantern" ? 0.95 + Math.sin(rProg * PI) * 2.8 : 0.95;
+      }
       const cheer = carol || arrived || waveImpulse > 0 ? 1 : 0;
       const k = Math.max(0, Math.min(1, phase));
 
@@ -1390,80 +1492,133 @@
         headPitch = 0.08 * (1 - lift);
         torsoYaw = 0;
       } else {
-        // Walking / Standing Hero at Santa's House!
+        // Walking / Standing / Hero Interactive Santa!
         const walkAmp = speed > 0.2 ? 1 : 0;
         const swing = Math.sin(t * 7.5) * walkAmp;
         const bob = Math.abs(Math.sin(t * 7.5)) * 0.06 * walkAmp;
-        bodyPivot.position.set(0, -0.62 + bob, 0);
-        bodyPivot.rotation.set(0, 0, 0);
+        const bellyBounce = activeReaction === "belly" ? Math.sin(t * 18) * 0.055 : 0;
+        bodyPivot.position.set(0, -0.62 + bob + Math.max(0, hopY * 0.14) + Math.abs(breath) * 0.4, 0);
+        bodyPivot.rotation.set(
+          activeReaction === "nose" && rProg > 0.34 && rProg < 0.6 ? 0.14 : 0,
+          activeReaction === "beard" ? Math.sin(t * 9) * 0.04 : 0,
+          bellyBounce
+        );
         carrierLantern.visible = false;
         lanternGroup.visible = true;
 
         legs.forEach((l) => {
           const dir = l.s > 0 ? 1 : -1;
           const step = swing * dir;
+          const tapKick = activeReaction === "boots" ? Math.max(0, Math.sin(t * 18 + (dir > 0 ? 0 : PI))) * 0.26 : 0;
           const hip = V(l.s * 0.21, 1.56, -0.35);
-          const knee = V(l.s * 0.21, 1.15 + Math.max(0, step) * 0.08, -0.28 + step * 0.26);
-          const foot = V(l.s * 0.21, 0.78 + Math.max(0, step) * 0.12, -0.28 + step * 0.42);
+          const knee = V(l.s * 0.21, 1.15 + Math.max(0, step) * 0.08 + tapKick * 0.4, -0.28 + step * 0.26 + tapKick * 0.2);
+          const foot = V(l.s * 0.21, 0.78 + Math.max(0, step) * 0.12 + tapKick * 0.85, -0.28 + step * 0.42 + tapKick * 0.35);
           l.thigh(hip, knee);
           l.shin(knee, foot);
           l.knee.position.copy(knee);
           l.boot.position.copy(foot);
-          l.boot.rotation.set(-step * 0.25, 0, 0);
+          l.boot.rotation.set(-step * 0.25 - tapKick * 0.8, 0, 0);
         });
 
-        const waveActive = walkAmp === 0 || waveImpulse > 0 || greetSleigh ? 1 : 0;
-        const greetBounce = greetSleigh ? Math.abs(Math.sin(t * 4.2)) * 0.025 : 0;
-        bodyPivot.position.y += greetBounce;
+        const wantWave = (walkAmp === 0 && !idleRelaxed) || waveImpulse > 0 || greetSleigh || activeReaction === "hand" ? 1 : 0;
+        armWaveBlend += (wantWave - armWaveBlend) * Math.min(1, dt * 4.2);
+
         arms.forEach((a) => {
           if (a.s < 0) {
-            // Held clearly outside Santa's fur coat hem with gravity-vertical sway!
-            const el = greetSleigh ? V(-0.62, 2.08, 0.04) : V(-0.68, 2.08, 0.04 - swing * 0.08);
-            const wr = greetSleigh ? V(-0.68, 1.98, 0.36) : V(-0.78, 2.02, 0.46 - swing * 0.1);
+            const liftL = activeReaction === "lantern" ? Math.sin(rProg * PI) * 0.46 : 0;
+            const el = (greetSleigh ? V(-0.62, 2.08, 0.04) : V(-0.68, 2.08, 0.04 - swing * 0.08)).add(V(-0.08 * liftL, liftL * 0.4, liftL * 0.2));
+            const wr = (greetSleigh ? V(-0.68, 1.98, 0.36) : V(-0.78, 2.02, 0.46 - swing * 0.1)).add(V(-0.12 * liftL, liftL, liftL * 0.35));
             poseArm(a, wr, el, 1.6, true);
             lanternGroup.quaternion.copy(a.g.quaternion).invert();
-            lanternGroup.rotateX(swing * 0.12 + (greetSleigh ? Math.sin(t * 3.2) * 0.06 : 0));
+            lanternGroup.rotateX(swing * 0.12 + (greetSleigh || liftL > 0 ? Math.sin(t * 3.8) * 0.07 : 0));
           } else {
-            const el = waveActive
-              ? greetSleigh
-                ? V(0.84, 2.94, 0.12)
-                : V(0.76, 2.65, -0.05)
-              : V(0.58, 2.02, -0.15 + swing * 0.15);
-            const wr = waveActive
-              ? greetSleigh
-                ? V(1.06 + Math.sin(t * 8.0) * 0.24, 3.64, 0.24)
-                : V(0.95 + Math.sin(t * 7.5) * 0.16, 3.22, 0.05)
-              : V(0.62, 1.66, -0.02 + swing * 0.28);
-            poseArm(a, wr, el, waveActive ? 0.15 : 0.6, false);
+            const tickleJit = activeReaction === "belly" ? Math.sin(t * 22) * 0.12 : 0;
+            const restEl = V(0.60, 2.02, -0.14 + swing * 0.14).add(V(tickleJit * 0.6, tickleJit * 0.5, 0));
+            const restWr = V(0.60, 1.66, 0.04 + swing * 0.26).add(V(-tickleJit * 1.4, tickleJit * 1.2 + (activeReaction === "belly" ? 0.25 : 0), activeReaction === "belly" ? 0.24 : 0));
+            const waveEl = greetSleigh ? V(0.84, 2.94, 0.12) : V(0.76, 2.65, -0.05);
+            const waveWr = greetSleigh
+              ? V(1.06 + Math.sin(t * 8.0) * 0.24, 3.64, 0.24)
+              : V(0.95 + Math.sin(t * 7.5) * 0.16, 3.22, 0.05);
+            const el = restEl.lerp(waveEl, armWaveBlend);
+            const wr = restWr.lerp(waveWr, armWaveBlend);
+            poseArm(a, wr, el, 0.6 * (1 - armWaveBlend) + 0.15 * armWaveBlend, false);
           }
         });
       }
 
-      // 2. Head Look & Facial Expressions (smile / laugh / wink / cheer / auto)
+      // 2. Head Look, Cursor Gaze Tracking & Facial Expressions (smile / laugh / wink / cheer / Talking-Tom reactions!)
       let yaw = lookYawOverride !== null ? lookYawOverride : Math.sin(t * 0.7) * 0.12;
+      let extraPitch = 0;
       if (lookYawOverride === null && lookTargetWorld) {
         santa.updateWorldMatrix(true, false);
         const localQ = santa.worldToLocal(lookTargetWorld.clone());
         yaw = Math.max(-1.05, Math.min(1.05, Math.atan2(localQ.x, localQ.z + 0.12)));
+      } else if (idleRelaxed && cursorLook && !activeReaction) {
+        yaw = Math.max(-0.58, Math.min(0.58, cursorLook.x * 0.48));
+        extraPitch = Math.max(-0.24, Math.min(0.28, -cursorLook.y * 0.22));
       }
-      head.rotation.y += (yaw - head.rotation.y) * Math.min(1, dt * 4.5);
-      head.rotation.x += (headPitch - head.rotation.x) * Math.min(1, dt * 4.5);
+      if (activeReaction === "nose") {
+        // Classic Boop -> Inhale tilt back -> "ACHOO!" dramatic sneeze forward lunge
+        if (rProg < 0.36) extraPitch = -0.34 * (rProg / 0.36);
+        else if (rProg < 0.64) extraPitch = 0.44 * Math.sin(((rProg - 0.36) / 0.28) * PI);
+      } else if (activeReaction === "boots") {
+        extraPitch = 0.28;
+      } else if (activeReaction === "hat") {
+        extraPitch = -0.14;
+      } else if (hoveredPart === "boots" && !activeReaction) {
+        extraPitch = 0.14;
+      } else if (hoveredPart === "nose" && !activeReaction) {
+        extraPitch = 0.06;
+      }
+      head.rotation.y += (yaw - head.rotation.y) * Math.min(1, dt * 6.0);
+      head.rotation.x += (headPitch + extraPitch + nodX * 0.08 - head.rotation.x) * Math.min(1, dt * 7.5);
       void torsoYaw;
 
-      const joyPulse = arrived && (t % 8.5) < 1.8;
-      const activeExpr =
-        forcedExpression !== "auto"
-          ? forcedExpression
-          : waveImpulse > 0 || carol || greetSleigh || joyPulse
+      const reactionExpr =
+        activeReaction === "belly"
           ? "laugh"
-          : "smile";
+          : activeReaction === "eyes"
+          ? "wink"
+          : activeReaction === "nose"
+          ? rProg < 0.36
+            ? "cheer"
+            : "laugh"
+          : activeReaction === "boots" || activeReaction === "lantern"
+          ? "cheer"
+          : activeReaction === "beard"
+          ? "laugh"
+          : activeReaction === "hat"
+          ? "cheer"
+          : activeReaction === "hand"
+          ? "laugh"
+          : null;
+
+      const joyPulse = arrived && !idleRelaxed && (t % 8.5) < 1.8;
+      const activeExpr = reactionExpr
+        ? reactionExpr
+        : forcedExpression !== "auto"
+        ? forcedExpression
+        : waveImpulse > 0 || carol || greetSleigh || joyPulse
+        ? "laugh"
+        : hoveredPart === "belly"
+        ? "wink"
+        : "smile";
 
       const isLaugh = activeExpr === "laugh";
       const isWink = activeExpr === "wink";
       const isCheer = activeExpr === "cheer";
       const blink = t % 3.6 < 0.12;
 
-      head.rotation.z = isLaugh ? Math.sin(t * 8) * 0.055 : isWink ? 0.08 : Math.sin(t * 1.5) * 0.02;
+      head.rotation.z =
+        activeReaction === "beard"
+          ? Math.sin(t * 10) * 0.14
+          : activeReaction === "hat"
+          ? Math.sin(t * 14) * 0.12 * (1 - rProg)
+          : isLaugh
+          ? Math.sin(t * 9) * 0.06
+          : isWink
+          ? 0.09
+          : Math.sin(t * 1.5) * 0.02;
 
       // Mouth & real lower jaw articulation (upper teeth stay anchored while jaw drops open!)
       if (isCheer) {
@@ -1500,9 +1655,9 @@
         }
       });
 
-      // Floppy hat pom-pom gentle bounce along side drape!
-      pom.position.x = 0.42 + Math.sin(t * 7.5) * 0.032 * Math.min(1, 0.25 + speed / 8);
-      pom.position.y = 0.11 + Math.cos(t * 7.5) * 0.018 * Math.min(1, 0.25 + speed / 8);
+      // Floppy hat pom-pom gentle bounce + reactive spring jingle wobble!
+      pom.position.x = 0.42 + pomX * 0.065 + Math.sin(t * 7.5) * 0.032 * Math.min(1, 0.25 + speed / 8);
+      pom.position.y = 0.11 + Math.abs(pomX) * 0.04 + Math.cos(t * 7.5) * 0.018 * Math.min(1, 0.25 + speed / 8);
     }
 
     return {
@@ -1519,8 +1674,11 @@
       headHalo,
       santa,
       head,
+      hitTargets,
       setExpression,
       triggerWave,
+      triggerReaction,
+      setHoverPart,
       updatePose,
     };
   }
