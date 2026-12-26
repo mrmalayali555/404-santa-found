@@ -330,11 +330,13 @@
     );
     sky.castShadow = sky.receiveShadow = false;
 
+    const isMobilePerf = typeof window !== "undefined" && (window.innerWidth < 860 || (window.devicePixelRatio || 1) > 2);
     // 2. Balanced Night Lighting (prevents snow/face wash-out!)
     scene.add(new T.HemisphereLight(0x6c8fd4, 0x1e263b, 0.56));
     const sun = new T.DirectionalLight(0x9bb8f5, 0.62);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const shSize = isMobilePerf ? 1024 : 1536;
+    sun.shadow.mapSize.set(shSize, shSize);
     Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 160 });
     sun.shadow.bias = -0.0005;
     scene.add(sun, sun.target);
@@ -727,11 +729,12 @@
       S(0.09, red, 0, 3.58, 0.27, lBase);
       lamps.push(V(p.x + dirToRoad.x * 0.72, 4.4, p.z + dirToRoad.z * 0.72));
     }
-    const pool = [0, 1, 2, 3, 4, 5].map(() => {
+    const pool = [0, 1, 2, 3].map(() => {
       const l = new T.PointLight(0xffa84c, 1.15, 22, 2);
       scene.add(l);
       return l;
     });
+    const nearLamps = lamps.map((l) => ({ d: 0, l }));
 
     // 7. Helper Builders: Cabins, Natural Persons (children, carolers, elves), Snowmen
     const smoke = [];
@@ -1277,7 +1280,8 @@
       scene.add(p);
       return p;
     }
-    const flakes = [points(2200, 0.2, 90), points(800, 0.42, 70), points(100, 0.72, 40)];
+    const flakeCounts = isMobilePerf ? [750, 280, 48] : [1350, 460, 75];
+    const flakes = [points(flakeCounts[0], 0.22, 90), points(flakeCounts[1], 0.44, 70), points(flakeCounts[2], 0.72, 40)];
     const spray = points(200, 0.28, 0);
     const sprayLife = new Float32Array(200);
     const sprayVel = [...Array(200)].map(() => V(0, 0, 0));
@@ -1361,9 +1365,17 @@
 
       flash.intensity *= Math.exp(-dt * 4);
       const drag = Math.exp(-dt * 1.1);
+      let anySpark = false;
       for (let i = 0; i < FN; i++) {
         const j = i * 3, c = col[i];
-        if (!c) continue;
+        if (!c || fl[i] <= 0) {
+          if (fc[j] || fc[j + 1] || fc[j + 2]) {
+            fc[j] = fc[j + 1] = fc[j + 2] = 0;
+            anySpark = true;
+          }
+          continue;
+        }
+        anySpark = true;
         fl[i] -= dt;
         const a = Math.max(0, Math.min(1, fl[i]));
         fv[j] *= drag;
@@ -1376,7 +1388,9 @@
         fc[j + 1] = c.g * a;
         fc[j + 2] = c.b * a;
       }
-      fw.attributes.position.needsUpdate = fw.attributes.color.needsUpdate = true;
+      if (anySpark) {
+        fw.attributes.position.needsUpdate = fw.attributes.color.needsUpdate = true;
+      }
 
       people.forEach((o, i) => {
         o.head.rotation.z = Math.sin(t * 2 + i) * 0.08;
@@ -1442,45 +1456,67 @@
         s.material.opacity = 0.3 * (1 - q);
       });
 
-      flakes.forEach((pt, n) => {
-        const a = pt.geometry.attributes.position.array, b = [90, 70, 40][n], h = b / 2;
+      const cx = camPos.x, cy = camPos.y, cz = camPos.z;
+      const bx = bikePos.x, bz = bikePos.z;
+      for (let n = 0; n < 3; n++) {
+        const pt = flakes[n], a = pt.geometry.attributes.position.array;
+        const b = n === 0 ? 90 : n === 1 ? 70 : 40, h = b * 0.5;
+        const fallStep = dt * (1.2 + n * 0.6);
+        const windStep = dt * (0.42 + n * 0.22);
+        const sinStep = dt * 0.35;
         for (let i = 0; i < a.length; i += 3) {
-          a[i + 1] -= dt * (1.2 + n * 0.6);
-          a[i] += dt * (0.42 + n * 0.22) + Math.sin(t + i) * dt * 0.35;
-          if (Math.hypot(a[i] - bikePos.x, a[i + 2] - bikePos.z) < 3 && a[i + 1] < 4) {
-            a[i] += dt * speed * (a[i] > bikePos.x ? 0.6 : -0.6);
+          let x = a[i] + windStep + Math.sin(t + i) * sinStep;
+          let y = a[i + 1] - fallStep;
+          let z = a[i + 2];
+          const dxB = x - bx, dzB = z - bz;
+          if (dxB * dxB + dzB * dzB < 9 && y < 4) {
+            x += dt * speed * (x > bx ? 0.6 : -0.6);
           }
-          [0, 1, 2].forEach((j) => {
-            const m = camPos.getComponent(j), d = a[i + j] - m;
-            if (d > h || d < -h) a[i + j] = m + (((d + h) % b) + b) % b - h;
-          });
+          let dx = x - cx;
+          if (dx > h || dx < -h) x = cx + (((dx + h) % b) + b) % b - h;
+          let dy = y - cy;
+          if (dy > h || dy < -h) y = cy + (((dy + h) % b) + b) % b - h;
+          let dz = z - cz;
+          if (dz > h || dz < -h) z = cz + (((dz + h) % b) + b) % b - h;
+          a[i] = x;
+          a[i + 1] = y;
+          a[i + 2] = z;
         }
         pt.geometry.attributes.position.needsUpdate = true;
-      });
+      }
 
-      const spArr = spray.geometry.attributes.position;
+      const spAttr = spray.geometry.attributes.position;
+      const sa = spAttr.array;
       for (let i = 0; i < 200; i++) {
+        const j = i * 3;
         sprayLife[i] -= dt;
         if (sprayLife[i] < 0 && speed > 2 && Math.random() < 0.15) {
           sprayLife[i] = 0.3 + Math.random() * 0.55;
-          spArr.setXYZ(i, bikePos.x - bikeFwd.x * 1.4, 0.2, bikePos.z - bikeFwd.z * 1.4);
+          sa[j] = bx - bikeFwd.x * 1.4;
+          sa[j + 1] = 0.2;
+          sa[j + 2] = bz - bikeFwd.z * 1.4;
           sprayVel[i].set(-bikeFwd.x * 3 + (Math.random() - 0.5) * 2, Math.random() * 2, -bikeFwd.z * 3 + (Math.random() - 0.5) * 2);
         }
         if (sprayLife[i] > 0) {
           sprayVel[i].y -= 5 * dt;
-          spArr.setXYZ(i, spArr.getX(i) + sprayVel[i].x * dt, spArr.getY(i) + sprayVel[i].y * dt, spArr.getZ(i) + sprayVel[i].z * dt);
+          sa[j] += sprayVel[i].x * dt;
+          sa[j + 1] += sprayVel[i].y * dt;
+          sa[j + 2] += sprayVel[i].z * dt;
         } else {
-          spArr.setY(i, -5);
+          sa[j + 1] = -5;
         }
       }
-      spArr.needsUpdate = true;
+      spAttr.needsUpdate = true;
 
-      const near = lamps.map((l) => [l.distanceTo(bikePos), l]).sort((a, b) => a[0] - b[0]);
-      const cut = near[6][0];
-      pool.forEach((l, i) => {
-        l.position.copy(near[i][1]);
-        l.intensity = 1.15 * Math.min(1, (cut - near[i][0]) / 12);
-      });
+      for (let i = 0; i < nearLamps.length; i++) {
+        nearLamps[i].d = nearLamps[i].l.distanceTo(bikePos);
+      }
+      nearLamps.sort((a, b) => a.d - b.d);
+      const cut = nearLamps[Math.min(4, nearLamps.length - 1)].d;
+      for (let i = 0; i < pool.length; i++) {
+        pool[i].position.copy(nearLamps[i].l);
+        pool[i].intensity = 1.15 * Math.min(1, (cut - nearLamps[i].d) / 12);
+      }
       sun.position.set(bikePos.x + 30, 45, bikePos.z + 20);
       sun.target.position.copy(bikePos);
       sky.position.copy(camPos);

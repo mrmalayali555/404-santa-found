@@ -346,14 +346,13 @@
       S(0.032, sleighGold, -1.22, sleighBodyY + 1.34, tz, sleigh);
     });
 
-    // Front & Rear Vintage Brass Coach Lanterns (matching reference image!)
+    // Front & Rear Vintage Brass Coach Lanterns (warm emissive + glow sprite; avoids duplicate PointLight shader cost)
     const lanternGlows = [];
-    function addCoachLantern(lx, ly, lz, withLight) {
+    function addCoachLantern(lx, ly, lz) {
       const lg = group(lx, ly, lz, sleigh);
       C(0.04, 0.05, 0.24, sleighGold, 0, -0.14, 0, lg, 8);
       C(0.16, 0.12, 0.08, sleighGold, 0, -0.02, 0, lg, 6);
       C(0.15, 0.11, 0.30, lanternGlass, 0, 0.16, 0, lg, 6);
-      // Four slender corner mullions around warm glass
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * PI * 2 + PI / 4;
         limb(
@@ -366,16 +365,11 @@
       }
       C(0.025, 0.21, 0.16, sleighGold, 0, 0.39, 0, lg, 6);
       S(0.042, sleighGold, 0, 0.49, 0, lg);
-      const gl = glow(0xffbe5c, 2.0, 0, 0.16, 0, lg, 0.7);
+      const gl = glow(0xffbe5c, 2.1, 0, 0.16, 0, lg, 0.72);
       lanternGlows.push(gl);
-      if (withLight) {
-        const pl = new T.PointLight(0xffb45c, 1.05, 13, 2);
-        pl.position.set(0, 0.22, 0.35);
-        lg.add(pl);
-      }
     }
-    addCoachLantern(-1.72, sleighBodyY + 1.88, 0.88, true);
-    addCoachLantern(1.42, sleighBodyY + 1.24, 0.88, false);
+    addCoachLantern(-1.72, sleighBodyY + 1.88, 0.88);
+    addCoachLantern(1.42, sleighBodyY + 1.24, 0.88);
 
     // Matching North Pole sparkling snow material for sleigh dustings & courtyard snowdrifts
     const sleighSnow = world.helpers.snow;
@@ -805,9 +799,9 @@
     ];
     const reindeer = deerSpecs.map(([x, z, yaw, c1, c2, sc], i) => buildReindeer(i, x, z, yaw, c1, c2, sc));
 
-    // Soft warm lantern spill illuminating the reindeer team's fur, antlers, harnesses & brass bells
-    const teamWarmLight = new T.PointLight(0xffcf88, 1.45, 18, 2);
-    teamWarmLight.position.set(5.2, 3.6, 3.2);
+    // Soft warm lantern spill illuminating sleigh & reindeer fur, antlers, harnesses & bells
+    const teamWarmLight = new T.PointLight(0xffcf88, 1.75, 23, 2);
+    teamWarmLight.position.set(3.8, 3.6, 3.2);
     teamGroup.add(teamWarmLight);
 
     // Continuous Red-and-Gold Trace Harnesses & Reins connecting Sleigh front crossbar to ALL 4 reindeer!

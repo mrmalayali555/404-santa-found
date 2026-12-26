@@ -1,23 +1,27 @@
 /**
- * audio3d.js — 100% Pure Web Audio API Sound & Music Synthesizer (Zero MP3/WAV Files).
+ * audio3d.js — 100% Pure Web Audio API Music & Sound Synthesizer.
+ * Zero external audio files, zero MP3/WAV/OGG assets, zero Audio() elements.
  * Synthesizes:
- * - Royal Enfield Bullet single-cylinder thump & idle purr + horn
- * - Spatial distance-faded original Christmas Carol (choir + bass + sleigh bell percussion)
- * - Finale Jingle Bells celesta melody when Santa walks up to his house
- * - Deep "Ho Ho Ho!" formant laugh & realistic paced firework booms/crackles
+ * - Original North Pole D-Major Christmas melody (tubular bell lead + celesta sparkles)
+ * - Warm vocal-like choir harmonies, rounded bass notes, gentle brushed percussion & sleigh bells
+ * - Journey-synchronized mix (swelling carol troupe in the village, celesta sleigh greeting, joyful finale)
+ * - Royal Enfield Bullet single-cylinder thump (idle, acceleration, shutdown) + brass double horn + kickstand clunk
+ * - Formant "Ho Ho Ho!", paced fireworks, and all Talking-Tom interactive SFX
  */
 (function (global) {
   class AudioEngine3D {
     constructor() {
       this.ctx = null;
+      this.comp = null;
       this.master = null;
       this.carolGain = null;
       this.bikeGain = null;
+      this.bikeFilter = null;
       this.thumpBuf = null;
       this.noiseBuf = null;
       this.boomBuf = null;
 
-      this.enabled = true; // Sound ON by default (auto-resumes on first gesture)
+      this.enabled = true;
       this.nextThump = 0;
       this.nextBeat = 0;
       this.beatIdx = 0;
@@ -26,20 +30,9 @@
       this.engineActive = true;
       this.bikeSpeed = 0;
       this.carolVol = 0;
+      this.sleighMode = false;
       this.finaleMode = false;
       this._unlockBound = false;
-
-      // Support user's carol.mp3 with distance-based volume fade + automatic procedural fallback
-      this.hasSong = typeof Audio !== "undefined";
-      this.song = null;
-      if (this.hasSong) {
-        this.song = new Audio("carol.mp3");
-        this.song.loop = true;
-        this.song.volume = 0;
-        this.song.onerror = () => {
-          this.hasSong = false;
-        };
-      }
     }
 
     initDefault() {
@@ -56,9 +49,6 @@
       this._ensureContext();
       if (this.ctx && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
-      }
-      if (this.enabled && this.hasSong && this.song && this.carolVol > 0.01 && this.song.paused) {
-        this.song.play().catch(() => {});
       }
     }
 
@@ -77,6 +67,10 @@
         this.ctx = new AC();
 
         const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -16;
+        comp.knee.value = 18;
+        comp.ratio.value = 3.5;
+
         this.master = this.ctx.createGain();
         this.master.gain.value = this.enabled ? 0.85 : 0;
         comp.connect(this.master);
@@ -87,9 +81,10 @@
         this.carolGain.connect(comp);
 
         const lp = this.ctx.createBiquadFilter();
-        lp.frequency.value = 880;
+        lp.type = "lowpass";
+        lp.frequency.value = 780;
         this.bikeGain = this.ctx.createGain();
-        this.bikeGain.gain.value = 0.72;
+        this.bikeGain.gain.value = 0.68;
         lp.connect(this.bikeGain).connect(comp);
         this.bikeFilter = lp;
         this.comp = comp;
@@ -106,8 +101,8 @@
           0.18,
           (x) =>
             Math.sin(2 * Math.PI * (82 * x - 110 * x * x)) * Math.exp(-x * 24) +
-            0.45 * Math.sin(2 * Math.PI * 164 * x) * Math.exp(-x * 38) +
-            0.45 * (Math.random() * 2 - 1) * Math.exp(-x * 75)
+            0.42 * Math.sin(2 * Math.PI * 164 * x) * Math.exp(-x * 38) +
+            0.40 * (Math.random() * 2 - 1) * Math.exp(-x * 75)
         );
         this.noiseBuf = makeBuf(0.28, () => Math.random() * 2 - 1);
         this.boomBuf = makeBuf(0.95, () => Math.random() * 2 - 1);
@@ -124,42 +119,42 @@
       if (this.master && this.ctx) {
         this.master.gain.setTargetAtTime(this.enabled ? 0.85 : 0, this.ctx.currentTime, 0.04);
       }
-      if (!this.enabled && this.song && !this.song.paused) {
-        this.song.pause();
-      }
       return this.enabled;
     }
 
-    setState({ engineActive, bikeSpeed, carolVol, finaleMode }) {
-      this.engineActive = engineActive;
-      this.bikeSpeed = bikeSpeed;
-      this.carolVol = carolVol;
-      this.finaleMode = finaleMode;
-
-      // Drive distance-faded carol.mp3 smoothly (quiet far away, loud near Carol Chalet & Kerala troupe)
-      if (this.hasSong && this.song) {
-        const targetSongVol = this.enabled ? Math.min(1, Math.max(0, carolVol)) : 0;
-        this.song.volume = targetSongVol;
-        if (targetSongVol > 0.01 && (!this.ctx || this.ctx.state === "running")) {
-          if (this.song.paused) this.song.play().catch(() => {});
-        } else if (!this.song.paused) {
-          this.song.pause();
-          if (!this.enabled || carolVol <= 0.005) this.song.currentTime = 0;
-        }
+    resetPlayback() {
+      this.beatIdx = 0;
+      if (this.ctx) {
+        const now = this.ctx.currentTime;
+        this.nextBeat = now + 0.04;
+        this.nextThump = now + 0.02;
       }
     }
 
-    _playBuf(buf, when, vol, dest, filterType, freq) {
+    setState({ engineActive, bikeSpeed, carolVol, sleighMode = false, finaleMode = false }) {
+      this.engineActive = engineActive;
+      this.bikeSpeed = bikeSpeed;
+      this.carolVol = carolVol;
+      this.sleighMode = sleighMode;
+      this.finaleMode = finaleMode;
+
+      if (this.bikeFilter && this.ctx) {
+        const cutoff = 560 + Math.min(1, bikeSpeed / 12) * 580;
+        this.bikeFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.08);
+      }
+    }
+
+    _playBuf(buf, when, vol, dest, filterType, freq, decay = 0.09) {
       if (!this.ctx || this.ctx.state !== "running") return;
       const src = this.ctx.createBufferSource();
       const g = this.ctx.createGain();
       src.buffer = buf;
-      g.gain.setValueAtTime(vol, when);
+      g.gain.setValueAtTime(Math.max(0.0001, vol), when);
       if (filterType) {
         const f = this.ctx.createBiquadFilter();
         f.type = filterType;
         f.frequency.value = freq;
-        g.gain.exponentialRampToValueAtTime(0.001, when + 0.09);
+        g.gain.exponentialRampToValueAtTime(0.0008, when + decay);
         src.connect(f).connect(g).connect(dest);
       } else {
         src.connect(g).connect(dest);
@@ -167,46 +162,108 @@
       src.start(when);
     }
 
+    _playBell(freq, when, dur, vol, dest) {
+      if (!this.ctx || this.ctx.state !== "running") return;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+      g.connect(dest);
+
+      // Fundamental + octave overtone for crystalline tubular/celesta bell warmth
+      const o1 = this.ctx.createOscillator();
+      o1.type = "sine";
+      o1.frequency.setValueAtTime(freq, when);
+      o1.connect(g);
+      o1.start(when);
+      o1.stop(when + dur + 0.02);
+
+      const o2 = this.ctx.createOscillator();
+      const g2 = this.ctx.createGain();
+      o2.type = "triangle";
+      o2.frequency.setValueAtTime(freq * 2, when);
+      g2.gain.setValueAtTime(0.28, when);
+      g2.gain.exponentialRampToValueAtTime(0.01, when + dur * 0.45);
+      o2.connect(g2).connect(g);
+      o2.start(when);
+      o2.stop(when + dur * 0.5 + 0.02);
+    }
+
+    _playChoir(freq, when, dur, vol, dest) {
+      if (!this.ctx || this.ctx.state !== "running") return;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = "lowpass";
+      filt.frequency.setValueAtTime(760, when);
+      filt.Q.value = 1.4;
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + 0.14);
+      g.gain.setValueAtTime(vol * 0.88, when + dur * 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+      filt.connect(g).connect(dest);
+
+      // Warm detuned choir ensemble pair with gentle vibrato
+      const vib = this.ctx.createOscillator();
+      const vibG = this.ctx.createGain();
+      vib.frequency.value = 4.6;
+      vibG.gain.value = freq * 0.0055;
+      vib.connect(vibG);
+
+      [-0.004, 0.004].forEach((detuneRatio, idx) => {
+        const osc = this.ctx.createOscillator();
+        osc.type = idx === 0 ? "sawtooth" : "triangle";
+        osc.frequency.setValueAtTime(freq * (1 + detuneRatio), when);
+        vibG.connect(osc.frequency);
+        osc.connect(filt);
+        osc.start(when);
+        osc.stop(when + dur + 0.03);
+      });
+      vib.start(when);
+      vib.stop(when + dur + 0.03);
+    }
+
     _playTone(freq, when, dur, vol, type, cut, dest) {
       if (!this.ctx || this.ctx.state !== "running") return;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       const filt = this.ctx.createBiquadFilter();
-      const lfo = this.ctx.createOscillator();
-      const lfoG = this.ctx.createGain();
-
+      filt.type = "lowpass";
+      filt.frequency.value = cut;
       osc.type = type;
       osc.frequency.value = freq;
-      lfo.frequency.value = 5.0;
-      lfoG.gain.value = freq * 0.007;
-      lfo.connect(lfoG).connect(osc.frequency);
-      filt.frequency.value = cut;
-
       g.gain.setValueAtTime(0.0001, when);
-      g.gain.linearRampToValueAtTime(vol, when + 0.04);
-      g.gain.exponentialRampToValueAtTime(0.001, when + dur);
-
+      g.gain.linearRampToValueAtTime(vol, when + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
       osc.connect(filt).connect(g).connect(dest);
       osc.start(when);
-      lfo.start(when);
       osc.stop(when + dur + 0.02);
-      lfo.stop(when + dur + 0.02);
     }
 
     _startScheduler() {
-      if (this.timerId) return;
-      const hz = (n) => 293.66 * Math.pow(2, n / 12);
+      if (this.timerId) clearInterval(this.timerId);
+      const hz = (n) => 293.66 * Math.pow(2, n / 12); // D4 anchor
       const _ = null;
-      const carolTune = [
-        7, 7, 9, 11, 9, 7, 4, _, 4, 7, _, _,
-        5, 5, 7, 9, 7, 5, 2, _, 4, 5, _, _,
-        7, 9, 11, 12, _, 11, 9, 11, 9, 7, _, 4,
-        5, 4, 2, 7, 5, 4, 2, _, 0, 0, _, _,
+
+      // Original 64-step North Pole D-Major festive melody (composed for 404: SANTA FOUND)
+      const melody = [
+        12, _, 14, 16, 12, _, 9, _, 11, _, 9, 7, 4, _, 7, _,
+        9, _, 11, 12, 11, _, 7, _, 5, 7, 9, _, 4, _, _, _,
+        16, _, 14, 12, 11, _, 12, _, 14, _, 12, 9, 7, _, 9, _,
+        11, _, 12, 14, 16, 14, 12, 11, 9, _, 7, 4, 0, _, _, _,
       ];
-      const carolChords = [
-        [0, 4, 7], [0, 4, 7], [5, 9, 12], [7, 11, 14],
-        [0, 4, 7], [-3, 0, 4], [5, 9, 12], [0, 4, 7],
+      // 8-bar harmonic progression: D - A - Bm - F#m - G - D - G/A - D
+      const chords = [
+        [0, 4, 7],
+        [-5, -1, 2],
+        [-3, 0, 4],
+        [-8, -5, -1],
+        [-7, -3, 0],
+        [0, 4, 7],
+        [-5, 0, 4],
+        [0, 4, 7],
       ];
+      const bassNotes = [0, -5, -3, -8, -7, 0, -5, 0];
 
       this.timerId = setInterval(() => {
         if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
@@ -214,50 +271,77 @@
         this.nextThump = Math.max(this.nextThump, now);
         this.nextBeat = Math.max(this.nextBeat, now);
 
-        // 1. Royal Enfield Bullet single-cylinder thump
+        // 1. Royal Enfield Bullet single-cylinder thump (idle -> cruise cadence)
         while (this.nextThump < now + 0.14) {
           if (this.engineActive) {
-            const v = 0.36 + Math.random() * 0.12;
+            const v = 0.34 + Math.random() * 0.10;
             this._playBuf(this.thumpBuf, this.nextThump, v, this.bikeFilter);
           }
-          const cadence = 1 / (7.5 + this.bikeSpeed * 1.9);
+          const cadence = 1 / (7.2 + this.bikeSpeed * 1.95);
           this.nextThump += cadence * (0.97 + Math.random() * 0.06);
         }
 
-        // Duck bike gently when carol choir is loud
+        // Duck motorcycle softly as festive village carol or sleigh bells swell
         if (this.bikeGain) {
-          const targetBike = this.engineActive ? Math.max(0.22, 0.92 - this.carolVol * 0.65) : 0;
+          const targetBike = this.engineActive ? Math.max(0.22, 0.88 - this.carolVol * 0.58) : 0;
           this.bikeGain.gain.setTargetAtTime(targetBike, now, 0.08);
         }
 
-        // 2. Synthesized Carol Choir (fallback if carol.mp3 missing) & Finale Celebration Music
+        // 2. Journey-synchronized original procedural Christmas score
         if (this.carolGain) {
-          const synthCarol = this.hasSong ? 0 : this.carolVol;
-          const targetMusic = this.finaleMode ? 0.36 : synthCarol;
-          this.carolGain.gain.setTargetAtTime(targetMusic, now, 0.1);
+          const baseScore = this.finaleMode
+            ? 0.44
+            : this.sleighMode
+            ? 0.34
+            : Math.max(0.11, this.carolVol * 0.72);
+          this.carolGain.gain.setTargetAtTime(baseScore, now, 0.14);
         }
 
         while (this.nextBeat < now + 0.18) {
-          const k = this.beatIdx % 48;
-          const step = k % 6;
-          if (carolTune[k] !== _) {
-            this._playTone(hz(carolTune[k]), this.nextBeat, 0.48, 0.14, "triangle", 3400, this.carolGain);
-          }
-          if (step === 0) {
-            const chord = carolChords[Math.floor(k / 6)];
-            for (const n of chord) {
-              this._playTone(hz(n - 12), this.nextBeat, 1.25, 0.045, "sawtooth", 820, this.carolGain);
+          const k = this.beatIdx % 64;
+          const bar = Math.floor(k / 8);
+          const step = k % 8;
+
+          // Lead bell melody + delicate celesta upper shimmer
+          const note = melody[k];
+          if (note !== _) {
+            const leadVol = this.finaleMode || this.sleighMode || this.carolVol > 0.25 ? 0.13 : 0.08;
+            this._playBell(hz(note), this.nextBeat, 0.55, leadVol, this.carolGain);
+            if ((this.sleighMode || this.finaleMode) && step % 2 === 0) {
+              this._playBell(hz(note + 12), this.nextBeat + 0.04, 0.38, 0.055, this.carolGain);
             }
           }
-          if (step === 0 || step === 3) {
-            this._playBuf(this.thumpBuf, this.nextBeat, 0.25, this.carolGain);
-          }
-          if (step === 2 || step > 3) {
-            this._playBuf(this.noiseBuf, this.nextBeat, 0.14, this.carolGain, "bandpass", 1800);
-          }
-          this._playBuf(this.noiseBuf, this.nextBeat, step % 3 ? 0.025 : 0.06, this.carolGain, "highpass", 7500);
 
-          this.nextBeat += 0.21;
+          // Bar downbeat: warm choral harmony pad + sub bass
+          if (step === 0) {
+            const chord = chords[bar];
+            for (const cNote of chord) {
+              this._playChoir(hz(cNote), this.nextBeat, 1.7, 0.042, this.carolGain);
+            }
+            this._playTone(hz(bassNotes[bar] - 12), this.nextBeat, 1.5, 0.11, "triangle", 340, this.carolGain);
+          }
+
+          // Soft bass fifth pickup on beat 3 (step 4)
+          if (step === 4) {
+            this._playTone(hz(bassNotes[bar] - 5), this.nextBeat, 0.75, 0.075, "triangle", 340, this.carolGain);
+          }
+
+          // Soft drum pulse (stronger during village carol / Kerala Chenda pass!)
+          if (step === 0 || step === 4) {
+            const drumVol = this.carolVol > 0.3 ? 0.26 : 0.14;
+            this._playBuf(this.thumpBuf, this.nextBeat, drumVol, this.carolGain);
+          }
+          // Gentle brushed snare / percussion on off-beats
+          if (step === 2 || step === 6) {
+            this._playBuf(this.noiseBuf, this.nextBeat, 0.085, this.carolGain, "bandpass", 1900, 0.08);
+          }
+          // Subtle crisp sleigh bells on upbeat 8ths
+          if (step % 2 === 1) {
+            const jingleVol = this.sleighMode || this.finaleMode ? 0.055 : 0.032;
+            this._playBuf(this.noiseBuf, this.nextBeat, jingleVol, this.carolGain, "highpass", 6800, 0.065);
+          }
+
+          this.nextBeat += 0.22;
           this.beatIdx++;
         }
       }, 30);
@@ -298,8 +382,8 @@
       src.connect(f).connect(g).connect(this.comp);
       src.start(t0);
 
-      for (let i = 0; i < 10; i++) {
-        this._playBuf(this.noiseBuf, t0 + 0.18 + Math.random() * 0.65, 0.02 + intensity * Math.random() * 0.16, this.comp, "highpass", 3500);
+      for (let i = 0; i < 8; i++) {
+        this._playBuf(this.noiseBuf, t0 + 0.18 + Math.random() * 0.65, 0.02 + intensity * Math.random() * 0.15, this.comp, "highpass", 3500);
       }
     }
 
@@ -329,7 +413,6 @@
     playStandClunk() {
       if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
-      // Metallic side-stand spring detent click + cobblestone pad touch
       [
         [now, 520, 0.055, 0.16],
         [now + 0.075, 290, 0.09, 0.22],
@@ -370,7 +453,6 @@
     playBoopSneeze() {
       if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
-      // Cute boop
       const boop = this.ctx.createOscillator();
       const bg = this.ctx.createGain();
       boop.type = "sine";
@@ -381,7 +463,6 @@
       boop.connect(bg).connect(this.comp);
       boop.start(now);
       boop.stop(now + 0.12);
-      // Inhale gasp ("ah-") then comic sneeze ("-CHOO!")
       this._playBuf(this.noiseBuf, now + 0.16, 0.09, this.comp, "bandpass", 1600);
       this._playBuf(this.noiseBuf, now + 0.38, 0.28, this.comp, "bandpass", 2400);
       this._playBuf(this.noiseBuf, now + 0.40, 0.18, this.comp, "highpass", 4200);
@@ -402,7 +483,7 @@
       const now = this.ctx.currentTime;
       [0, 0.09, 0.18, 0.31].forEach((d, i) => {
         const f = [2093, 2637, 2349, 3136][i];
-        this._playTone(f, now + d, 0.26, 0.11, "sine", 8000, this.comp);
+        this._playBell(f, now + d, 0.26, 0.11, this.comp);
         this._playBuf(this.noiseBuf, now + d, 0.055, this.comp, "highpass", 6500);
       });
     }
@@ -411,7 +492,7 @@
       if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
       [1318, 1760, 2637].forEach((f, i) => {
-        this._playTone(f, now + i * 0.065, 0.28, 0.1, "triangle", 7500, this.comp);
+        this._playBell(f, now + i * 0.065, 0.28, 0.1, this.comp);
       });
     }
 
@@ -442,7 +523,7 @@
       if (!this.enabled || !this._ensureContext() || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
       [587.3, 784.0, 987.8, 1174.7, 1568.0].forEach((f, i) => {
-        this._playTone(f, now + i * 0.06, 0.55, 0.1, "sine", 7000, this.comp);
+        this._playBell(f, now + i * 0.06, 0.55, 0.1, this.comp);
       });
     }
 

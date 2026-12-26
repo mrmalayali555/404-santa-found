@@ -724,32 +724,31 @@
     });
 
     // Helper to build identical brass lantern (mounted on Bullet rear rack AND unhooked into Santa's glove!)
-    function buildBrassLantern(parent, withLight) {
+    function buildBrassLantern(parent) {
       const lg = group(0, 0, 0, parent);
       O(0.08, 0.015, gold, 0, 0.04, 0, lg);
       C(0.03, 0.14, 0.11, gold, 0, -0.06, 0, lg, 6);
       C(0.12, 0.1, 0.26, warm, 0, -0.24, 0, lg, 6);
       C(0.13, 0.14, 0.06, gold, 0, -0.39, 0, lg, 6);
       glow(0xffcf6b, 1.5, 0, -0.24, 0, lg, 0.55);
-      if (withLight) {
-        const ll = new T.PointLight(0xffb85c, 0.95, 10, 2);
-        ll.position.set(0, -0.24, 0);
-        lg.add(ll);
-      }
       return lg;
     }
 
     // Physical mounting hook + carrier lantern strapped on Bullet's -X rear rack side!
     limb(V(-0.3, 1.48, -1.04), V(-0.44, 1.48, -1.04), 0.018, chrome, bikeBody);
     limb(V(-0.44, 1.48, -1.04), V(-0.44, 1.42, -1.04), 0.014, chrome, bikeBody);
-    const carrierLantern = buildBrassLantern(bikeBody, false);
+    const carrierLantern = buildBrassLantern(bikeBody);
     carrierLantern.position.set(-0.44, 1.38, -1.04);
     carrierLantern.visible = true;
 
     // Ornate Brass Lantern carried in Santa's right hand (s = -1) once he unhooks it!
-    const lanternGroup = buildBrassLantern(arms[0].g, true);
+    // Keep its PointLight on arms[0].g (always visible) with 0 intensity until picked up so WebGL never recompiles mid-scene!
+    const lanternGroup = buildBrassLantern(arms[0].g);
     lanternGroup.position.set(0, 0.22, 0.05);
     lanternGroup.visible = false;
+    const handLanternLight = new T.PointLight(0xffb85c, 0, 10, 2);
+    handLanternLight.position.set(0, -0.02, 0.05);
+    arms[0].g.add(handLanternLight);
 
     // Expressive Sculpted Human Head + Natural Warm Skin + Realistic Teeth + Silky Beard/Hair + Floppy Hat
     const warmSkinMat = M(0xd69272, 0.66, 0.01);
@@ -1376,7 +1375,7 @@
     const hopSpring = makeSpring(220, 13);
     const nodSpring = makeSpring(170, 12);
     const pomSpring = makeSpring(150, 9);
-    const lanternLightRef = lanternGroup.children.find((ch) => ch.isPointLight);
+    const lanternLightRef = handLanternLight;
 
     const REACTION_META = {
       hat: { dur: 1.5, caption: "🔔 Jingle-jingle! Mind the pom-pom!" },
@@ -1468,8 +1467,13 @@
       // Tactile belly jiggle & gentle breathing
       const breath = Math.sin(t * 2.1) * 0.018;
       belly.scale.set(1.02 + bSq * 0.055 + breath, 1.12 - bSq * 0.045 + breath * 0.6, 0.96 + bSq * 0.065 + breath);
+      // Maintain constant active PointLight shader count; modulate intensity without toggling light visibility!
       if (lanternLightRef) {
-        lanternLightRef.intensity = activeReaction === "lantern" ? 0.95 + Math.sin(rProg * PI) * 2.8 : 0.95;
+        lanternLightRef.intensity = !lanternGroup.visible
+          ? 0
+          : activeReaction === "lantern"
+          ? 0.95 + Math.sin(rProg * PI) * 2.8
+          : 0.95;
       }
       const cheer = carol || arrived || waveImpulse > 0 ? 1 : 0;
       const k = Math.max(0, Math.min(1, phase));
@@ -1907,6 +1911,7 @@
       tailLightMat,
       tailHalo,
       carrierLantern,
+      lanternGroup,
       headlightSpot,
       headBeamMat,
       tailPoolMat,

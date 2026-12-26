@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>404: SANTA FOUND — Royal North Pole Express 3D</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <title>404: SANTA FOUND — Royal North Pole Express</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,118 +12,26 @@
     <!-- Three.js WebGL canvas mounts first inside stage-wrap -->
     <div class="css-vignette-frame" aria-hidden="true"></div>
 
-    <!-- Top HUD -->
-    <header class="hud-top" id="hud-top">
-      <div class="status-pill" id="status-pill" title="Click to replay journey [R]">
-        <span class="pulse-dot scanning" id="status-dot"></span>
-        <span class="mono-tag" id="status-text">ERR 404: TRACKING SANTA</span>
-        <span class="divider">•</span>
-        <span class="coords-tag" id="coords-text">89.9000° N • 0 km/h</span>
-      </div>
-
-      <div class="expr-bar" id="expr-bar" role="group" aria-label="Santa facial expressions">
-        <span class="expr-title">FACE</span>
-        <button class="expr-btn active" data-expr="auto" title="Story Reactive Expressions [0]">✨ Auto</button>
-        <button class="expr-btn" data-expr="smile" title="Warm Smile [1]">😊 Smile</button>
-        <button class="expr-btn" data-expr="laugh" title="Jolly Laugh [2]">😄 Laugh</button>
-        <button class="expr-btn" data-expr="wink" title="Playful Wink [3]">😉 Wink</button>
-        <button class="expr-btn" data-expr="cheer" title="Surprised Cheer [5]">🎉 Cheer</button>
-      </div>
-
-      <div class="top-right-badges">
-        <div class="telemetry-pill" title="100% Procedural Three.js + GLSL + Web Audio">
-          <span class="telemetry-label">CODE-ONLY 3D</span>
-          <span class="telemetry-val" id="fps-readout">60 FPS</span>
-        </div>
-        <button class="icon-btn" id="btn-hide-ui" title="Toggle Clean View [H]" aria-label="Toggle UI">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-            <circle cx="12" cy="12" r="3"/>
-          </svg>
-        </button>
+    <!-- 1. Top Title -->
+    <header class="hero-title-wrap">
+      <h1 class="hero-title">404: SANTA FOUND</h1>
+      <div class="hero-sub-row">
+        <span class="hero-rule" aria-hidden="true"></span>
+        <p class="hero-subtitle">ROYAL NORTH POLE EXPRESS</p>
+        <span class="hero-rule hero-rule-right" aria-hidden="true"></span>
       </div>
     </header>
 
-    <!-- Route Mini-Map -->
-    <aside class="map-card" id="map-card" title="North Pole Route Map">
-      <div class="map-header">
-        <span class="map-compass">N</span>
-        <span class="map-title">ROUTE</span>
-      </div>
-      <canvas id="minimap" width="94" height="168"></canvas>
+    <!-- 2. Bottom-Left Mini-Map -->
+    <aside class="minimap-shell" aria-label="Santa Route Mini-Map">
+      <canvas id="minimap" width="216" height="216"></canvas>
     </aside>
 
-    <!-- Clickable auto-hiding audio unlock button when browser suspends autoplay -->
-    <button class="audio-hint hidden" id="audio-hint" type="button">🔊 Tap anywhere to enable Bullet, Carol &amp; Fireworks sound</button>
-
-    <!-- Interactive Talking-Tom Santa Feedback Pill -->
-    <div class="santa-toast hidden" id="santa-toast" role="status" aria-live="polite"></div>
-
-    <!-- Bottom Journey Progress & Controls Dock -->
-    <nav class="hud-dock" id="hud-dock" aria-label="Journey and scene controls">
-      <div class="stage-row" id="stage-row">
-        <button class="stage-pill on" data-seek="0.00">INIT</button>
-        <button class="stage-pill" data-seek="0.08">LOCATE</button>
-        <button class="stage-pill" data-seek="0.22">VILLAGE</button>
-        <button class="stage-pill" data-seek="0.37">CAROLS</button>
-        <button class="stage-pill" data-seek="0.78">PARK</button>
-        <button class="stage-pill" data-seek="0.88">SLEIGH</button>
-        <button class="stage-pill" data-seek="0.94">HOUSE</button>
-        <button class="stage-pill" data-seek="1.00">HERO</button>
-      </div>
-
-      <div class="progress-track" id="progress-track" title="Click progress bar to scrub journey">
-        <div class="progress-fill" id="progress-fill"></div>
-      </div>
-
-      <div class="dock-actions">
-        <button class="dock-btn" id="btn-cam" title="Switch Camera Angle [C]">
-          <span class="btn-glyph">🎥</span>
-          <span class="btn-label" id="cam-label">Cam: Cinematic</span>
-          <kbd>C</kbd>
-        </button>
-
-        <button class="dock-btn" id="btn-wave" title="Santa Wave & Ho Ho Ho! [W]">
-          <span class="btn-glyph">👋</span>
-          <span class="btn-label">Wave</span>
-          <kbd>W</kbd>
-        </button>
-
-        <button class="dock-btn" id="btn-gifts" title="Celebration Firework & Gifts [G]">
-          <span class="btn-glyph">🎁</span>
-          <span class="btn-label">Celebrate</span>
-          <kbd>G</kbd>
-        </button>
-
-        <button class="dock-btn" id="btn-blueprint" title="3D Wireframe Code X-Ray [B]">
-          <span class="btn-glyph">📐</span>
-          <span class="btn-label">Wireframe</span>
-          <kbd>B</kbd>
-        </button>
-
-        <button class="dock-btn active" id="btn-audio" title="Toggle Procedural Web Audio [M]">
-          <span class="btn-glyph" id="audio-glyph">🔊</span>
-          <span class="btn-label">Sound</span>
-          <kbd>M</kbd>
-        </button>
-
-        <button class="dock-btn accent" id="btn-replay" title="Replay Full Bullet Journey [R]">
-          <span class="btn-glyph">🏍️</span>
-          <span class="btn-label">Replay</span>
-          <kbd>R</kbd>
-        </button>
-
-        <button class="dock-btn" id="btn-snap" title="Save High-Res PNG Screenshot [P]">
-          <span class="btn-glyph">📸</span>
-          <span class="btn-label">Snap</span>
-          <kbd>P</kbd>
-        </button>
-      </div>
-    </nav>
-
-    <button class="restore-ui-btn hidden" id="btn-show-ui" title="Show Controls [H]">
-      Press <kbd>H</kbd> or click for controls
-    </button>
+    <!-- 3. Bottom-Right Speed Indicator -->
+    <div class="speed-pill" aria-label="Motorcycle Speed Indicator">
+      <canvas id="speed-gauge" width="48" height="48" aria-hidden="true"></canvas>
+      <span class="speed-readout"><strong id="speed-val">0</strong> <span class="speed-unit">km/h</span></span>
+    </div>
   </main>
 
   <script defer src="three.min.js"></script>
