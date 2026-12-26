@@ -13,6 +13,10 @@
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 
+  // Initialize audio engine immediately so any touch during loading unlocks Web Audio cleanly
+  const audio = new window.AudioEngine3D();
+  audio.initDefault();
+
   const loaderOverlay = $("loader-overlay");
   const loaderFill = $("loader-fill");
   const loaderPct = $("loader-pct");
@@ -76,8 +80,6 @@
   setProgress(80, "Building Santa & Royal Bullet 404...");
   await yieldFrame();
   const sb = window.createSantaAndBullet3D(scene, world);
-  const audio = new window.AudioEngine3D();
-  audio.initDefault();
 
   // HUD Elements
   const minimapCanvas = $("minimap");
@@ -235,16 +237,15 @@
   function syncAudioBtn() {
     if (!btnAudio) return;
     const on = audio.enabled;
-    const pending = audio.isPendingUnlock();
-    const key = `${on}_${pending}`;
+    const key = String(on);
     if (key === lastAudioUiKey) return;
     lastAudioUiKey = key;
     btnAudio.classList.toggle("active", on);
     btnAudio.classList.toggle("muted", !on);
-    btnAudio.classList.toggle("pulse-audio", on && pending);
+    btnAudio.classList.remove("pulse-audio");
     btnAudio.setAttribute("aria-pressed", String(!on));
     if (audioIcon) audioIcon.textContent = on ? "🔊" : "🔇";
-    if (audioLabel) audioLabel.textContent = !on ? "Muted" : pending ? "Tap for Sound" : "Sound On";
+    if (audioLabel) audioLabel.textContent = on ? "Sound On" : "Muted";
   }
 
   function toggleSound() {

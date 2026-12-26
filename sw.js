@@ -3,7 +3,7 @@
  * Pre-caches HTML, CSS, Three.js, and procedural 3D/Web-Audio scripts on the user's device
  * so subsequent visits launch immediately without network latency.
  */
-const CACHE_NAME = "santa-404-express-v4";
+const CACHE_NAME = "santa-404-express-v5";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
