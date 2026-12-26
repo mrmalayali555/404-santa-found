@@ -256,6 +256,13 @@ canvas {
   color: #fecdd3;
 }
 
+.ctrl-pill.pulse-audio {
+  border-color: rgba(232, 197, 123, 0.92);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.44),
+    0 0 14px rgba(232, 197, 123, 0.38);
+}
+
 .ctrl-icon {
   font-size: 0.92rem;
   line-height: 1;

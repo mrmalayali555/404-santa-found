@@ -231,27 +231,41 @@
   } catch (_) {}
 
   // Audio Mute & Camera Switch Controls
-  function syncAudioBtn(on) {
+  let lastAudioUiKey = "";
+  function syncAudioBtn() {
     if (!btnAudio) return;
+    const on = audio.enabled;
+    const pending = audio.isPendingUnlock();
+    const key = `${on}_${pending}`;
+    if (key === lastAudioUiKey) return;
+    lastAudioUiKey = key;
     btnAudio.classList.toggle("active", on);
     btnAudio.classList.toggle("muted", !on);
+    btnAudio.classList.toggle("pulse-audio", on && pending);
     btnAudio.setAttribute("aria-pressed", String(!on));
     if (audioIcon) audioIcon.textContent = on ? "🔊" : "🔇";
-    if (audioLabel) audioLabel.textContent = on ? "Sound On" : "Muted";
+    if (audioLabel) audioLabel.textContent = !on ? "Muted" : pending ? "Tap for Sound" : "Sound On";
   }
 
   function toggleSound() {
+    // If browser blocked autoplay until first gesture, 1st click unlocks sound instead of muting it!
+    if (audio.enabled && audio.isPendingUnlock()) {
+      audio.unlockNow();
+      syncAudioBtn();
+      return;
+    }
     const on = audio.toggle();
     if (on) audio.unlockNow();
-    syncAudioBtn(on);
+    syncAudioBtn();
   }
+  audio.onStateChange = syncAudioBtn;
   if (btnAudio) {
     btnAudio.addEventListener("click", (e) => {
       e.stopPropagation();
       toggleSound();
     });
   }
-  syncAudioBtn(audio.enabled);
+  syncAudioBtn();
 
   function cycleCamera() {
     camMode = (camMode + 1) % camModes.length;
@@ -686,6 +700,7 @@
     const dt = Math.max(0.001, Math.min(clock.getDelta(), 0.05));
     t += dt;
     jt += dt;
+    syncAudioBtn();
 
     if (!perfCalibrated && activeDpr > 1.0) {
       perfFrames++;

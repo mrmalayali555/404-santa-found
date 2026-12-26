@@ -35,22 +35,34 @@
       this.sleighMode = false;
       this.finaleMode = false;
       this._unlockBound = false;
+      this.onStateChange = null;
     }
 
     initDefault() {
       this._ensureContext();
       this._startScheduler();
       this._bindAutoUnlock();
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().then(() => {
+          this._tick();
+          if (this.onStateChange) this.onStateChange();
+        }).catch(() => {});
+      }
     }
 
     isPendingUnlock() {
-      return Boolean(this.enabled && this.ctx && this.ctx.state === "suspended");
+      return Boolean(this.enabled && (!this.ctx || this.ctx.state !== "running"));
     }
 
     unlockNow() {
       this._ensureContext();
       if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().then(() => {
+          this._tick();
+          if (this.onStateChange) this.onStateChange();
+        }).catch(() => {});
+      } else {
+        this._tick();
       }
     }
 
@@ -58,8 +70,9 @@
       if (this._unlockBound || typeof window === "undefined") return;
       this._unlockBound = true;
       const unlock = () => this.unlockNow();
-      window.addEventListener("pointerdown", unlock, { passive: true });
-      window.addEventListener("keydown", unlock, { passive: true });
+      ["pointerdown", "touchstart", "mousedown", "click", "keydown"].forEach((evt) => {
+        window.addEventListener(evt, unlock, { passive: true, capture: true });
+      });
     }
 
     _ensureContext() {
@@ -67,6 +80,9 @@
         const AC = global.AudioContext || global.webkitAudioContext;
         if (!AC) return false;
         this.ctx = new AC();
+        this.ctx.onstatechange = () => {
+          if (this.onStateChange) this.onStateChange();
+        };
 
         const comp = this.ctx.createDynamicsCompressor();
         comp.threshold.value = -16;
@@ -288,7 +304,7 @@
       ];
       const bassNotes = [0, -5, -3, -8, -7, 0, -5, 0];
 
-      this.timerId = setInterval(() => {
+      const tick = () => {
         if (!this.ctx || !this.enabled || this.ctx.state !== "running") return;
         const now = this.ctx.currentTime;
         this.nextThump = Math.max(this.nextThump, now);
@@ -374,7 +390,9 @@
           this.nextBeat += 0.22;
           this.beatIdx++;
         }
-      }, 30);
+      };
+      this._tick = tick;
+      this.timerId = setInterval(tick, 30);
     }
 
     playHoHo() {
