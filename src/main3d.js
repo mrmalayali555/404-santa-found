@@ -1,17 +1,31 @@
 /**
- * main3d.js — Journey Director (Ride -> Park -> Dismount -> Lantern Pickup -> Sleigh Greeting -> Home -> Hero),
- * WebGL Shader Warm-Up, Adaptive DPR Cache, Minimal 3-Element Responsive HUD, and Pure Web Audio Sync.
+ * main3d.js — Async Progressive % Loader, WebGL Shader Warm-Up, Journey Director,
+ * Right-Side Mute & Camera Controls, Responsive Hero Touch Prompt, and Pure Web Audio Sync.
  */
-(function () {
+(async function () {
   const T = window.THREE;
   const PI = Math.PI;
   const V = (x, y, z) => new T.Vector3(x, y, z);
   const $ = (id) => document.getElementById(id);
 
-  // Register local code-only Service Worker cache so repeat visits launch without network latency
+  // Register local code-only Service Worker cache so repeat visits load instantly
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
+
+  const loaderOverlay = $("loader-overlay");
+  const loaderFill = $("loader-fill");
+  const loaderPct = $("loader-pct");
+  const loaderStage = $("loader-stage");
+  const setProgress = (pct, label) => {
+    if (loaderFill) loaderFill.style.width = `${pct}%`;
+    if (loaderPct) loaderPct.textContent = `${pct}%`;
+    if (loaderStage && label) loaderStage.textContent = label;
+  };
+  const yieldFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+  setProgress(12, "Initializing WebGL engine...");
+  await yieldFrame();
 
   const stageWrap = document.querySelector(".stage-wrap");
   const isSmallScreen = window.innerWidth < 860;
@@ -51,19 +65,32 @@
   syncViewport();
   window.addEventListener("resize", syncViewport);
 
-  // Build modular 3D subsystems
+  setProgress(38, "Generating alpine terrain & winter village...");
+  await yieldFrame();
   const world = window.createWorld3D(ren, scene);
+
+  setProgress(62, "Sculpting sleigh & reindeer team...");
+  await yieldFrame();
   const sleighTeam = window.createSleighAndReindeer3D ? window.createSleighAndReindeer3D(world) : null;
+
+  setProgress(80, "Building Santa & Royal Bullet 404...");
+  await yieldFrame();
   const sb = window.createSantaAndBullet3D(scene, world);
   const audio = new window.AudioEngine3D();
   audio.initDefault();
 
-  // Only 2 live HUD dynamic elements inside the minimal 3-element interface (Title + Mini-Map + Speed)
+  // HUD Elements
   const minimapCanvas = $("minimap");
   const minimapCtx = minimapCanvas ? minimapCanvas.getContext("2d") : null;
   const speedValEl = $("speed-val");
   const speedGauge = $("speed-gauge");
   const speedGaugeCtx = speedGauge ? speedGauge.getContext("2d") : null;
+  const btnAudio = $("btn-audio");
+  const audioIcon = $("audio-icon");
+  const audioLabel = $("audio-label");
+  const btnCam = $("btn-cam");
+  const camLabel = $("cam-label");
+  const touchHintEl = $("santa-touch-hint");
 
   // Journey phases (seconds)
   const RIDE_END = 27.0;
@@ -81,7 +108,8 @@
   let jt = 0;
   let lastU = 0;
   let t = 0;
-  let camMode = 0; // 0: Cinematic, 1: Chase, 2: Side, 3: Hero
+  let camMode = 0;
+  const camModes = ["Cinematic", "Chase", "Side", "Hero"];
   let wireframeOn = false;
   let wasCheer = false;
   let hornFired = false;
@@ -92,7 +120,10 @@
   let smoothSteer = 0;
   let smoothCarolVol = 0;
 
-  // Pre-warm ALL GPU shaders & arrival geometries before frame 1 so lantern pickup & sleigh visit have zero lag
+  setProgress(93, "Compiling GPU shaders for smooth ride...");
+  await yieldFrame();
+
+  // Pre-warm ALL GPU shaders & arrival scene before frame 1
   {
     const prevVis = sb.lanternGroup ? sb.lanternGroup.visible : false;
     if (sb.lanternGroup) sb.lanternGroup.visible = true;
@@ -104,7 +135,7 @@
     if (sb.lanternGroup) sb.lanternGroup.visible = prevVis;
   }
 
-  // Parking & Walk waypoints in world space
+  // Parking & Walk waypoints
   world.houseGroup.updateMatrixWorld(true);
   const parkWorldPos = world.houseGroup.localToWorld(V(-4.9, 0.05, 11.4));
   const parkLookDir = world.houseGroup.localToWorld(V(-4.2, 0.05, 6.0)).sub(parkWorldPos).normalize();
@@ -191,7 +222,6 @@
     lastShot = -1;
   }
 
-  // Optional direct-seek URL param (?seek=0..1) for verifying journey stages cleanly
   try {
     const sp = new URLSearchParams(window.location.search);
     if (sp.has("seek")) {
@@ -200,10 +230,40 @@
     }
   } catch (_) {}
 
-  // Internal Keyboard Controls (non-visual, preserves complete interactivity)
-  function cycleCamera() {
-    camMode = (camMode + 1) % 4;
+  // Audio Mute & Camera Switch Controls
+  function syncAudioBtn(on) {
+    if (!btnAudio) return;
+    btnAudio.classList.toggle("active", on);
+    btnAudio.classList.toggle("muted", !on);
+    btnAudio.setAttribute("aria-pressed", String(!on));
+    if (audioIcon) audioIcon.textContent = on ? "🔊" : "🔇";
+    if (audioLabel) audioLabel.textContent = on ? "Sound On" : "Muted";
   }
+
+  function toggleSound() {
+    const on = audio.toggle();
+    if (on) audio.unlockNow();
+    syncAudioBtn(on);
+  }
+  if (btnAudio) {
+    btnAudio.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleSound();
+    });
+  }
+  syncAudioBtn(audio.enabled);
+
+  function cycleCamera() {
+    camMode = (camMode + 1) % camModes.length;
+    if (camLabel) camLabel.textContent = `Cam: ${camModes[camMode]}`;
+  }
+  if (btnCam) {
+    btnCam.addEventListener("click", (e) => {
+      e.stopPropagation();
+      cycleCamera();
+    });
+  }
+
   function doWave() {
     sb.triggerWave();
     audio.playHoHo();
@@ -242,7 +302,7 @@
     else if (k === "w") doWave();
     else if (k === "g") doCelebrate();
     else if (k === "b") toggleWireframe();
-    else if (k === "m") audio.toggle();
+    else if (k === "m") toggleSound();
     else if (k === "r") seekToNormalized(0);
     else if (k === "p") capturePng();
     else if (k === "0") sb.setExpression("auto");
@@ -334,7 +394,6 @@
       speedValEl.textContent = String(roundedSpeed);
     }
 
-    // Procedural speedometer arc & needle (Canvas)
     if (speedGaugeCtx) {
       const g = speedGaugeCtx;
       g.clearRect(0, 0, 48, 48);
@@ -355,7 +414,6 @@
       g.arc(24, 24, 17, startA, Math.max(startA + 0.08, valA));
       g.stroke();
 
-      // Speedometer needle
       g.strokeStyle = "#ffe8ad";
       g.lineWidth = 2.6;
       g.beginPath();
@@ -369,14 +427,12 @@
       g.fill();
     }
 
-    // Procedural Circular Radar Mini-Map (216x216 sharp canvas)
     if (minimapCtx) {
       const m = minimapCtx;
       const W = 216;
       const mapPt = (wx, wz) => [W * 0.5 + wx * 2.65, 24 + ((wz + 228) / 322) * (W - 48)];
       m.clearRect(0, 0, W, W);
 
-      // Faint topographic night terrain lines
       m.strokeStyle = "rgba(148, 175, 220, 0.14)";
       m.lineWidth = 1.6;
       m.beginPath();
@@ -386,7 +442,6 @@
       m.bezierCurveTo(72, 56, 144, 82, 204, 62);
       m.stroke();
 
-      // Glowing route ribbon (start south -> end north pole house)
       m.lineCap = "round";
       m.lineJoin = "round";
       m.strokeStyle = "rgba(232, 197, 123, 0.25)";
@@ -407,7 +462,6 @@
       });
       m.stroke();
 
-      // North Pole Home beacon
       const [hx, hy] = mapPt(world.end.x, world.end.z - 14);
       m.fillStyle = "rgba(74, 222, 128, 0.35)";
       m.beginPath();
@@ -418,7 +472,6 @@
       m.arc(hx, hy, 4, 0, PI * 2);
       m.fill();
 
-      // Current Santa marker chevron
       const isFound = phaseName !== "ride" && phaseName !== "park";
       const sp = isFound ? sb.santa.position : world.road.getPointAt(u);
       const [sx, sy] = mapPt(sp.x, sp.z);
@@ -443,15 +496,29 @@
     }
   }
 
-  // Talking-Tom 3D Santa Raycaster & Sparkle Feedback
+  // Talking-Tom 3D Santa Raycaster, Sparkle Feedback & Responsive Hero Touch Prompt
   const raycaster = new T.Raycaster();
   const pointerNDC = new T.Vector2();
   const cursorLook = { x: 0, y: 0 };
   let hoveredPart = null;
+  let hoverLabelText = "";
+  let toastText = "";
+  let toastTimer = 0;
   let bellyHits = 0;
   let lastBellyHit = 0;
   let downX = 0;
   let downY = 0;
+
+  const HOVER_HINTS = {
+    hat: "🔔 Tap Hat — Jingle Pom-Pom!",
+    nose: "👃 Tap Nose — Boop & Achoo!",
+    eyes: "😉 Tap Glasses — Playful Wink!",
+    beard: "🎅 Stroke Beard — Warm Chuckle!",
+    belly: "🤣 Tap Belly — Tickle Ho Ho Ho!",
+    hand: "👋 Tap Hand — Wave Hello!",
+    lantern: "🏮 Tap Lantern — Starlight Magic!",
+    boots: "🥾 Tap Boots — Boot-Tap Hop!",
+  };
 
   const TOUCH_SPARK_N = 32;
   const touchSparkArr = new Float32Array(TOUCH_SPARK_N * 3);
@@ -517,6 +584,7 @@
       hoveredPart = part;
       sb.setHoverPart(part);
       ren.domElement.style.cursor = part ? "pointer" : "default";
+      hoverLabelText = part ? HOVER_HINTS[part] || "" : "";
     }
   });
 
@@ -549,11 +617,16 @@
       if (bellyHits >= 3) {
         bellyHits = 0;
         [-13, 13].forEach((sx) => world.launchCelebrationBurst(world.houseGroup.localToWorld(V(sx, 2.5, -3))));
+        toastText = "🎉 MEGA HO HO HO! Bonus fireworks!";
+        toastTimer = 2.8;
+        return;
       }
     }
+    toastText = meta.caption;
+    toastTimer = meta.dur + 0.4;
   });
 
-  // Main Animation Loop
+  // Main Animation Loop Setup
   const fillLight = new T.PointLight(0xffd2a0, 0, 10, 2);
   scene.add(fillLight);
 
@@ -596,11 +669,17 @@
   let trackIdx = 0;
   let lastTrackPos = null;
 
+  // Finish loading screen smoothly at 100%
+  setProgress(100, "Ready! Starting North Pole Express...");
+  await yieldFrame();
+  if (loaderOverlay) loaderOverlay.classList.add("done");
+
   const clock = new T.Clock();
   clock.getDelta();
   let perfFrames = 0;
   let perfTime = 0;
   let perfCalibrated = false;
+  let lastTouchMsg = "";
 
   function frame() {
     requestAnimationFrame(frame);
@@ -608,7 +687,6 @@
     t += dt;
     jt += dt;
 
-    // Auto-calibrate DPR once after startup if device stays below smooth 26 FPS, and save on device
     if (!perfCalibrated && activeDpr > 1.0) {
       perfFrames++;
       perfTime += dt;
@@ -928,6 +1006,31 @@
       else if (u < 0.775) autoExprOverride = "wink";
       else if (u < 0.84) autoExprOverride = "cheer";
       else autoExprOverride = "smile";
+    }
+
+    // Update Responsive Hero Touch Prompt so users clearly see Santa reacts to touch/click!
+    if (touchHintEl) {
+      if (toastTimer > 0) toastTimer -= dt;
+      const showTouchPrompt = idleRelaxed || camMode === 3;
+      if (!showTouchPrompt) {
+        touchHintEl.classList.add("hidden");
+      } else {
+        let msg = "";
+        if (toastTimer > 0 && toastText) {
+          msg = toastText;
+        } else if (hoverLabelText) {
+          msg = hoverLabelText;
+        } else {
+          msg = window.innerWidth < 768
+            ? "✨ Tap Santa! Hat • Nose • Glasses • Beard • Belly • Boots"
+            : "✨ Click Santa to play — Hat • Nose • Glasses • Beard • Belly • Lantern • Boots";
+        }
+        if (msg !== lastTouchMsg) {
+          lastTouchMsg = msg;
+          touchHintEl.textContent = msg;
+        }
+        touchHintEl.classList.remove("hidden");
+      }
     }
 
     if (touchSparkLife > 0) {
