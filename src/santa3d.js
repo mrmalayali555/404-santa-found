@@ -338,18 +338,175 @@
       };
     }
 
+    // Handcrafted full-grain dark-espresso leather boot textures & materials (NO blue plastic egg blobs!)
+    const bootLeatherTex = tex(256, 256, (g, W, H) => {
+      const gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, "#241610");
+      gr.addColorStop(0.55, "#311e16");
+      gr.addColorStop(1, "#1e120d");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+      // Warm burnished toe/instep oil sheen patina
+      const pat = g.createRadialGradient(W * 0.5, H * 0.58, 8, W * 0.5, H * 0.58, 92);
+      pat.addColorStop(0, "rgba(92, 56, 36, 0.34)");
+      pat.addColorStop(1, "rgba(38, 22, 16, 0)");
+      g.fillStyle = pat;
+      g.fillRect(0, 0, W, H);
+      // Fine leather pebble grain & subtle flex creases
+      for (let i = 0; i < 4200; i++) {
+        g.fillStyle = i % 2 ? "rgba(255,215,180,0.032)" : "rgba(0,0,0,0.12)";
+        g.fillRect(Math.random() * W, Math.random() * H, 2, 1.5);
+      }
+      g.strokeStyle = "rgba(18, 9, 6, 0.32)";
+      g.lineWidth = 1.6;
+      [96, 118, 142].forEach((cy) => {
+        g.beginPath();
+        g.moveTo(28, cy);
+        g.quadraticCurveTo(W * 0.5, cy + 8, W - 28, cy);
+        g.stroke();
+      });
+    });
+    const bootLeatherBump = tex(256, 256, (g, W, H) => {
+      g.fillStyle = "#808080";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 4800; i++) {
+        const v = 96 + Math.floor(Math.random() * 68);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+      }
+      g.strokeStyle = "#3a3a3a";
+      g.lineWidth = 2.5;
+      [96, 118, 142].forEach((cy) => {
+        g.beginPath();
+        g.moveTo(24, cy);
+        g.quadraticCurveTo(W * 0.5, cy + 8, W - 24, cy);
+        g.stroke();
+      });
+    });
+    const bootLeatherMat = new T.MeshStandardMaterial({
+      map: bootLeatherTex,
+      bumpMap: bootLeatherBump,
+      bumpScale: 0.016,
+      roughness: 0.56,
+      metalness: 0.06,
+      envMap: world.envMap,
+      envMapIntensity: 0.25,
+    });
+    const bootSoleMat = new T.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.92, metalness: 0.02 });
+    const bootWeltMat = new T.MeshStandardMaterial({ color: 0x6b4228, roughness: 0.72, metalness: 0.04 });
+    const bootBrassMat = new T.MeshStandardMaterial({
+      color: 0xcfa048,
+      roughness: 0.30,
+      metalness: 0.84,
+      envMap: world.envMap,
+      envMapIntensity: 0.85,
+    });
+    const bootShadowTex = tex(64, 64, (g) => {
+      const sg = g.createRadialGradient(32, 32, 4, 32, 32, 30);
+      sg.addColorStop(0, "rgba(0,0,0,0.48)");
+      sg.addColorStop(0.65, "rgba(0,0,0,0.20)");
+      sg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = sg;
+      g.fillRect(0, 0, 64, 64);
+    });
+    const bootShadowMat = new T.MeshBasicMaterial({
+      map: bootShadowTex,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    });
+
+    // Sculpted anatomical winter/riding boot upper geometry (structured toe box, instep slope, flat sole bed!)
+    function makeBootUpperGeo() {
+      const g = new T.BoxGeometry(0.245, 0.165, 0.375, 12, 8, 18);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i); // [-0.0825 .. +0.0825]
+        let z = pos.getZ(i); // [-0.1875 .. +0.1875]
+        const nz = z / 0.1875; // -1 heel .. +1 toe
+        const ny = (y + 0.0825) / 0.165; // 0 bottom .. 1 top
+
+        // Rounded toe box & snug contoured heel width
+        const tipTaper = nz > 0.35 ? Math.sqrt(Math.max(0.08, 1 - ((nz - 0.35) / 0.68) ** 2)) : 1;
+        const heelTaper = nz < -0.45 ? Math.sqrt(Math.max(0.18, 1 - ((-0.45 - nz) / 0.60) ** 2)) : 1;
+        const archPinch = Math.exp(-((nz + 0.08) ** 2) / 0.12) * 0.12;
+        x *= tipTaper * heelTaper * (1 - archPinch);
+        // Round vertical cross-section across upper crown while keeping sole bed flat!
+        if (ny > 0.25) {
+          const round = Math.sqrt(Math.max(0.18, 1 - ((ny - 0.25) / 0.85) ** 2));
+          x *= 0.86 + 0.14 * round;
+        }
+        // Taper toe height smoothly forward (low structured toe box, high instep toward ankle!)
+        const toeDrop = nz > 0.15 ? ((nz - 0.15) / 0.85) ** 1.35 * 0.068 : 0;
+        const instepLift = nz < 0.1 ? Math.max(0, Math.min(1, (-nz + 0.05) / 0.65)) * 0.048 : 0;
+        const topY = -0.098 + ny * (0.165 - toeDrop + instepLift);
+        // Slight realistic toe spring lift at very front tip
+        const toeSpring = nz > 0.62 ? ((nz - 0.62) / 0.38) ** 2 * 0.018 : 0;
+        pos.setXYZ(i, x, topY + toeSpring, z + 0.065);
+      }
+      g.computeVertexNormals();
+      return g;
+    }
+    const bootUpperGeo = makeBootUpperGeo();
+
     const bodyPivot = group(0, 0, 0, santa); // moves up/down cleanly between seated & standing height!
     const legs = [-1, 1].map((s) => {
       const thigh = makeBone(0.2, 0.16, suit, bodyPivot);
-      const shin = makeBone(0.16, 0.13, suit, bodyPivot);
+      const shin = makeBone(0.155, 0.112, suit, bodyPivot);
       const knee = S(0.16, suit, 0, 0, 0, bodyPivot);
       const boot = group(0, 0, 0, bodyPivot);
-      O(0.15, 0.06, white, 0, 0.18, 0, boot).rotation.x = PI / 2;
-      fluff(boot, V(0, 0.18, 0), 0.145, 160);
-      S(0.165, black, 0, -0.02, 0.08, boot).scale.set(1, 0.82, 1.65);
-      // Gold boot ankle buckle!
-      B(0.13, 0.09, 0.06, gold, 0, 0.04, 0.24, boot);
-      return { s, thigh, shin, knee, boot };
+
+      // Plush shearling fur collar cuff nestled cleanly over the leather boot shaft lip
+      O(0.148, 0.058, hairM, 0, 0.21, 0, boot).rotation.x = PI / 2;
+      fluff(boot, V(0, 0.21, 0), 0.142, 145);
+
+      // Tall sculpted leather boot shaft + realistic leather ankle crease rings (completely encloses trouser cuff!)
+      C(0.152, 0.138, 0.24, bootLeatherMat, 0, 0.11, -0.008, boot, 20);
+      [0.085, 0.135].forEach((cy) => {
+        const cr = O(0.142, 0.013, bootLeatherMat, 0, cy, -0.004, boot);
+        cr.rotation.x = PI / 2 - 0.1;
+      });
+      // Anatomical sculpted boot upper (vamp, structured toe box & heel counter)
+      mesh(bootUpperGeo, bootLeatherMat, 0, 0, 0, boot);
+      // Stitched tan leather storm welt running around sole perimeter
+      const welt = O(0.124, 0.011, bootWeltMat, 0, -0.104, 0.068, boot);
+      welt.rotation.x = PI / 2;
+      welt.scale.set(0.99, 1.53, 1);
+
+      // Stacked heel block + elevated midfoot arch + thick rugged lugged forefoot sole (bottom flush at y = -0.155!)
+      const heel = B(0.195, 0.058, 0.115, bootSoleMat, 0, -0.126, -0.055, boot);
+      heel.castShadow = heel.receiveShadow = true;
+      B(0.14, 0.026, 0.09, bootSoleMat, 0, -0.115, 0.035, boot); // sleek arched waist
+      B(0.218, 0.042, 0.195, bootSoleMat, 0, -0.126, 0.15, boot); // thick forefoot sole
+      // Rugged boot tread grip lugs + slight toe kick cap
+      [0.085, 0.145, 0.205].forEach((lz) => B(0.21, 0.014, 0.026, bootSoleMat, 0, -0.148, lz, boot));
+      const toeCap = B(0.195, 0.028, 0.04, bootSoleMat, 0, -0.118, 0.242, boot);
+      toeCap.rotation.x = -0.35;
+
+      // Wrapped leather instep strap + true HOLLOW 4-bar antique brass frame buckle + tongue prong!
+      const strap = O(0.140, 0.019, bootWeltMat, 0, 0.048, 0.022, boot);
+      strap.rotation.x = PI / 2 - 0.36;
+      strap.scale.set(0.98, 1.06, 1);
+      const buckleGrp = group(s * 0.128, 0.032, 0.064, boot);
+      buckleGrp.rotation.set(-0.22, s * 1.18, 0);
+      [
+        [0, 0.036, 0, 0.078, 0.014, 0.014],
+        [0, -0.036, 0, 0.078, 0.014, 0.014],
+        [-0.034, 0, 0, 0.014, 0.084, 0.014],
+        [0.034, 0, 0, 0.014, 0.084, 0.014],
+        [0, 0, 0.005, 0.052, 0.01, 0.01], // brass prong pin!
+      ].forEach(([bx, by, bz, bw, bh, bd]) => B(bw, bh, bd, bootBrassMat, bx, by, bz, buckleGrp));
+      // Strap tail tucked neatly past outer buckle
+      B(0.056, 0.042, 0.014, bootWeltMat, 0.056, 0, -0.005, buckleGrp);
+
+      // Grounded soft contact shadow under sole (visible when standing, hidden on Bullet!)
+      const contactShadow = mesh(new T.PlaneGeometry(0.36, 0.54), bootShadowMat, 0, -0.153, 0.065, boot);
+      contactShadow.rotation.x = -PI / 2;
+      contactShadow.castShadow = false;
+      contactShadow.receiveShadow = false;
+
+      return { s, thigh, shin, knee, boot, contactShadow };
     });
 
     // Flared Velvet Coat Torso + Coat Skirt + Gold-Trimmed Fur Placket & Ornate Belt
@@ -1302,6 +1459,7 @@
           l.knee.position.copy(knee);
           l.boot.position.copy(foot);
           l.boot.rotation.set(0.15, 0, 0);
+          l.contactShadow.visible = false;
         });
         const w = Math.max(cheer, waveImpulse > 0 ? 1 : 0);
         arms.forEach((a) => {
@@ -1519,7 +1677,8 @@
           l.shin(knee, foot);
           l.knee.position.copy(knee);
           l.boot.position.copy(foot);
-          l.boot.rotation.set(-step * 0.25 - tapKick * 0.8, 0, 0);
+          l.boot.rotation.set(-step * 0.25 - tapKick * 0.8, l.s * 0.15, 0);
+          l.contactShadow.visible = walkAmp === 0 && tapKick < 0.04;
         });
 
         const wantWave = (walkAmp === 0 && !idleRelaxed) || waveImpulse > 0 || greetSleigh || activeReaction === "hand" ? 1 : 0;
