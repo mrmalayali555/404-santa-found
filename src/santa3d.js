@@ -214,34 +214,29 @@
     const santa = group();
     santa.scale.setScalar(1.15);
 
-    // Rich stitched crimson velvet coat fabric (512x512 map + plush bumpMap + sheen roughnessMap!)
+    // Rich plush royal crimson velvet fabric (clean seamless nap, zero dashed UV seams on hat/arms!)
     const velvetTex = tex(512, 512, (g, W, H) => {
       const grad = g.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, "#990f1c");
-      grad.addColorStop(0.55, "#7e0a15");
-      grad.addColorStop(1, "#55050d");
+      grad.addColorStop(0, "#9e111f");
+      grad.addColorStop(0.55, "#830b17");
+      grad.addColorStop(1, "#5c060f");
       g.fillStyle = grad;
       g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 11000; i++) {
-        g.fillStyle = Math.random() < 0.45 ? "rgba(255,215,215,0.04)" : "rgba(0,0,0,0.095)";
+      for (let i = 0; i < 6500; i++) {
+        g.fillStyle = Math.random() < 0.45 ? "rgba(255,215,210,0.025)" : "rgba(0,0,0,0.045)";
         g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
       }
-      // Subtle tailored gold brocade braided border piping
-      [82, 430].forEach((x) => {
-        g.strokeStyle = "rgba(218, 178, 82, 0.34)";
-        g.lineWidth = 2.5;
-        g.setLineDash([7, 6]);
-        g.beginPath();
-        g.moveTo(x, 0);
-        g.lineTo(x, H);
-        g.stroke();
-      });
+      // Ultra-subtle velvet directional sheen waves (NO dashed lines!)
+      for (let y = 0; y < H; y += 3) {
+        g.fillStyle = `rgba(255, 195, 190, ${0.012 + 0.008 * Math.sin(y * 0.045)})`;
+        g.fillRect(0, y, W, 2);
+      }
     });
     const velvetBump = tex(256, 256, (g, W, H) => {
       g.fillStyle = "#808080";
       g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 7000; i++) {
-        const v = 90 + Math.floor(Math.random() * 85);
+      for (let i = 0; i < 4200; i++) {
+        const v = 114 + Math.floor(Math.random() * 28);
         g.fillStyle = `rgb(${v},${v},${v})`;
         g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
       }
@@ -249,39 +244,86 @@
     const suit = new T.MeshStandardMaterial({
       map: velvetTex,
       bumpMap: velvetBump,
-      bumpScale: 0.025,
-      roughness: 0.82,
+      bumpScale: 0.006,
+      roughness: 0.78,
       metalness: 0.04,
     });
 
+    // Soft ivory shearling fur texture (replaces spiky white triangle chips!)
+    const furTex = tex(256, 256, (g, W, H) => {
+      g.fillStyle = "#ece5d8";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 4200; i++) {
+        const v = 205 + Math.floor(Math.random() * 44);
+        const warmT = Math.floor(Math.random() * 14);
+        g.fillStyle = `rgba(${v},${v - Math.floor(warmT * 0.4)},${v - warmT},0.45)`;
+        g.beginPath();
+        g.arc(Math.random() * W, Math.random() * H, 1.5 + Math.random() * 3.5, 0, PI * 2);
+        g.fill();
+      }
+    });
+    const furBump = tex(256, 256, (g, W, H) => {
+      g.fillStyle = "#707070";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 3600; i++) {
+        const v = 60 + Math.floor(Math.random() * 175);
+        g.fillStyle = `rgba(${v},${v},${v},0.48)`;
+        g.beginPath();
+        g.arc(Math.random() * W, Math.random() * H, 1.8 + Math.random() * 4, 0, PI * 2);
+        g.fill();
+      }
+    });
     const hairM = new T.MeshStandardMaterial({
-      color: 0xece6da,
-      bumpMap: velvetBump,
-      bumpScale: 0.02,
-      roughness: 0.88,
+      color: 0xefe9de,
+      map: furTex,
+      bumpMap: furBump,
+      bumpScale: 0.032,
+      roughness: 0.86,
+      metalness: 0.02,
       emissive: 0x050507,
     });
-    const strandG = new T.ConeGeometry(0.013, 1, 4);
-    strandG.translate(0, 0.5, 0);
-    function strands(p, n, fn) {
-      const im = new T.InstancedMesh(strandG, hairM, n);
+    // Soft plush shearling cluster tuft (rounded overlapping wool curls, NEVER spiky pyramid chips!)
+    const tuftG = new T.SphereGeometry(0.028, 7, 6);
+    tuftG.scale(1.15, 0.78, 1.0);
+    function fluff(p, c, r, n) {
+      const count = Math.min(n, 220);
+      const im = new T.InstancedMesh(tuftG, hairM, count);
       const D = new T.Object3D();
-      for (let i = 0; i < n; i++) {
-        const [q, d, l] = fn(i);
-        D.position.copy(q);
-        D.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
-        D.scale.set(1, l, 1);
+      const furTints = [0xffffff, 0xf6efe3, 0xe8e1d4, 0xded9cf].map((hx) => new T.Color(hx));
+      for (let i = 0; i < count; i++) {
+        const d = jit(1).normalize();
+        D.position.copy(c).addScaledVector(d, r + rnd(-0.012, 0.012));
+        D.quaternion.setFromUnitVectors(V(0, 1, 0), d);
+        const sc = rnd(0.85, 1.38);
+        D.scale.set(sc, sc * 0.9, sc);
         D.updateMatrix();
         im.setMatrixAt(i, D.matrix);
+        im.setColorAt(i, furTints[i % furTints.length]);
       }
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
       p.add(im);
     }
     const jit = (k) => V(rnd(-k, k), rnd(-k, k), rnd(-k, k));
-    const fluff = (p, c, r, n) =>
-      strands(p, n, () => {
-        const d = jit(1).normalize();
-        return [c.clone().addScaledVector(d, r), d, 0.055];
-      });
+    // Soft collar/hem fur ring builder (replaces sharp instanced cone rings!)
+    function furBand(p, n, fn) {
+      const count = Math.min(n, 280);
+      const im = new T.InstancedMesh(tuftG, hairM, count);
+      const D = new T.Object3D();
+      const furTints = [0xffffff, 0xf5eee2, 0xe6dfd2, 0xd8d3ca].map((hx) => new T.Color(hx));
+      for (let i = 0; i < count; i++) {
+        const [q, d, l] = fn(i);
+        D.position.copy(q);
+        D.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+        const sc = Math.max(0.75, Math.min(1.75, l * 22));
+        D.scale.set(sc, sc * 0.85, sc);
+        D.updateMatrix();
+        im.setMatrixAt(i, D.matrix);
+        im.setColorAt(i, furTints[i % furTints.length]);
+      }
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      p.add(im);
+    }
+    const strands = furBand;
 
     // Articulated Legs & Buckled Riding Boots (works for Riding, Dismounting & Walking!)
     const Y = V(0, 1, 0);
@@ -326,16 +368,27 @@
       [0.105, 1.84, 0.19, 0.036, 0.19, 0.04],
     ].forEach(([bx, by, bz, bw, bh, bd]) => B(bw, bh, bd, gold, bx, by, bz, torsoGroup));
     B(0.09, 0.028, 0.035, gold, -0.05, 1.84, 0.2, torsoGroup);
-    // White fur central placket + gold trim flanking
+    // White fur central placket (tucked behind lush rounded beard!) + tailored gold piping flanking
+    const trimGold = M(0xd6ae54, 0.34, 0.65);
     mesh(
-      new T.TubeGeometry(new T.CatmullRomCurve3([V(0, 1.32, 0.17), V(0, 1.72, 0.12), V(0, 2.02, 0.12), V(0, 2.35, 0.15), V(0, 2.55, 0.1)]), 24, 0.055, 8),
+      new T.TubeGeometry(new T.CatmullRomCurve3([V(0, 1.32, 0.165), V(0, 1.72, 0.115), V(0, 2.02, 0.11), V(0, 2.24, 0.12)]), 20, 0.048, 8),
       hairM,
       0,
       0,
       0,
       torsoGroup
     );
-    // Fluffy Fur Collar & Plush Coat Hem
+    [-0.072, 0.072].forEach((gx) => {
+      mesh(
+        new T.TubeGeometry(new T.CatmullRomCurve3([V(gx, 1.32, 0.15), V(gx, 1.72, 0.105), V(gx, 2.02, 0.105), V(gx, 2.26, 0.12)]), 18, 0.01, 6),
+        trimGold,
+        0,
+        0,
+        0,
+        torsoGroup
+      );
+    });
+    // Fluffy Fur Collar & Plush Coat Hem (gold piped rim inside coat hem!)
     [
       [2.65, -0.2, 0.27, 0.25, 650],
       [1.28, -0.35, 0.55, 0.53, 1200],
@@ -350,6 +403,8 @@
         return [V(r.x * rx, y, z + r.z * rz).addScaledVector(d, 0.048), d, 0.055];
       });
     });
+    const hemPiping = O(0.548, 0.011, trimGold, 0, 1.345, -0.35, torsoGroup);
+    hemPiping.rotation.x = PI / 2;
 
     // Overflowing Leather-Strapped Toy Sack (behind Santa's back)
     {
@@ -442,21 +497,24 @@
       );
     }
 
-    // Articulated Arms + White/Cream Leather Gloves + Glowing Brass Magic Lantern (for dismount/walk!)
+    // Articulated Arms + Supple Suede Leather Gloves + Glowing Brass Magic Lantern (for dismount/walk!)
     const arms = [-1, 1].map((s) => {
-      const up = makeBone(0.18, 0.14, suit, torsoGroup);
-      const lo = makeBone(0.14, 0.11, suit, torsoGroup);
-      const joint = S(0.14, suit, 0, 0, 0, torsoGroup);
+      const up = makeBone(0.185, 0.145, suit, torsoGroup);
+      const lo = makeBone(0.145, 0.115, suit, torsoGroup);
+      const joint = S(0.148, suit, 0, 0, 0, torsoGroup);
       const g = group(0, 0, 0, torsoGroup);
-      S(0.18, suit, s * 0.4, 2.45, -0.22, torsoGroup);
+      S(0.20, suit, s * 0.40, 2.41, -0.23, torsoGroup).scale.set(1.06, 0.96, 1.0);
       S(0.14, hairM, 0, 0, 0, g).scale.y = 0.7;
       fluff(g, V(0, 0, 0), 0.12, 220);
-      // Warm dark-chocolate stitched leather riding gloves (classic high-contrast biker Santa!)
-      const gloveMat = M(0x4b2a1c, 0.56, 0.06);
-      S(0.11, gloveMat, 0, 0.13, 0, g).scale.set(1, 1.15, 0.65);
+      // Warm supple espresso-suede winter gloves (matte-satin, zero shiny plastic glare!)
+      const gloveMat = M(0x4e2f20, 0.74, 0.02);
+      S(0.112, gloveMat, 0, 0.13, 0, g).scale.set(1.04, 1.15, 0.68);
       const fg = group(0, 0.18, 0, g);
-      [-0.066, -0.022, 0.022, 0.066].forEach((x) => limb(V(x, 0, 0), V(x * 1.35, 0.13, 0), 0.024, gloveMat, fg));
-      limb(V(-s * 0.07, 0.1, 0), V(-s * 0.17, 0.19, 0.02), 0.028, gloveMat, g);
+      [-0.064, -0.022, 0.022, 0.064].forEach((x, fi) => {
+        const flen = fi === 0 || fi === 3 ? 0.11 : 0.128;
+        limb(V(x, 0, 0.004), V(x * 1.16, flen, 0.014), 0.025, gloveMat, fg, 0.022);
+      });
+      limb(V(-s * 0.072, 0.098, 0.008), V(-s * 0.155, 0.182, 0.024), 0.028, gloveMat, g, 0.023);
       S(0.018, gold, -s * 0.06, 0.08, 0.072, g); // brass cuff snap
       return { s, up, lo, joint, g, fg };
     });
@@ -489,181 +547,588 @@
     lanternGroup.position.set(0, 0.22, 0.05);
     lanternGroup.visible = false;
 
-    // Expressive Sculpted Head + Rich Beard + Eyes + Eyelids + Smile Mouth + Glasses + Hat
-    const skinBump = tex(256, 256, (g, W, H) => {
-      g.fillStyle = "#808080";
-      g.fillRect(0, 0, W, H);
-      for (let i = 0; i < 4500; i++) {
-        const v = 112 + Math.floor(Math.random() * 34);
-        g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
-      }
-    });
+    // Expressive Sculpted Human Head + Natural Warm Skin + Realistic Teeth + Silky Beard/Hair + Floppy Hat
+    const warmSkinMat = M(0xd69272, 0.66, 0.01);
     const head = group(0, 3.02, -0.12, torsoGroup);
     {
-      const g = new T.SphereGeometry(0.295, 64, 48), a = g.attributes.position, col = [];
-      const base = new T.Color(0xe6a584), rosy = new T.Color(0xcd5854), c = new T.Color();
-      for (let i = 0; i < a.count; i++) {
-        const x = a.getX(i), y = a.getY(i) * 1.07;
-        let z = a.getZ(i);
+      // High-res realistic senior human face map (rich warm winter skin, NOT chalky pale!)
+      const faceTex = tex(512, 512, (fg, W, H) => {
+        fg.fillStyle = "#d99472";
+        fg.fillRect(0, 0, W, H);
+        // Warm lifelike tonal planes (brighter golden forehead/cheekbones, deeper sienna brow/jaw shadow)
+        const vGrad = fg.createLinearGradient(0, 120, 0, 380);
+        vGrad.addColorStop(0, "rgba(228, 168, 134, 0.42)");
+        vGrad.addColorStop(0.5, "rgba(214, 140, 108, 0.14)");
+        vGrad.addColorStop(1, "rgba(156, 98, 82, 0.42)");
+        fg.fillStyle = vGrad;
+        fg.fillRect(0, 110, W, 290);
+        // Top-of-forehead soft ambient occlusion from hat brim
+        const brimAO = fg.createLinearGradient(0, 120, 0, 198);
+        brimAO.addColorStop(0, "rgba(104, 48, 36, 0.55)");
+        brimAO.addColorStop(1, "rgba(104, 48, 36, 0)");
+        fg.fillStyle = brimAO;
+        fg.fillRect(140, 120, 232, 78);
+        // Natural cold-weather rosy flush on cheeks & nose bridge (organic winter circulation!)
+        [
+          [214, 260, 48, "rgba(194, 68, 62, 0.46)"],
+          [298, 260, 48, "rgba(194, 68, 62, 0.46)"],
+          [256, 262, 30, "rgba(186, 62, 58, 0.42)"],
+          [256, 224, 32, "rgba(192, 98, 76, 0.28)"],
+        ].forEach(([cx, cy, rr, colStr]) => {
+          const rg = fg.createRadialGradient(cx, cy, 4, cx, cy, rr);
+          rg.addColorStop(0, colStr);
+          rg.addColorStop(1, "rgba(217,148,114,0)");
+          fg.fillStyle = rg;
+          fg.beginPath();
+          fg.arc(cx, cy, rr, 0, PI * 2);
+          fg.fill();
+        });
+        // Deep-set eye socket ambient occlusion shading
+        [227, 285].forEach((ex) => {
+          const sg = fg.createRadialGradient(ex, 232, 6, ex, 232, 34);
+          sg.addColorStop(0, "rgba(96, 44, 34, 0.52)");
+          sg.addColorStop(1, "rgba(96, 44, 34, 0)");
+          fg.fillStyle = sg;
+          fg.beginPath();
+          fg.arc(ex, 232, 34, 0, PI * 2);
+          fg.fill();
+        });
+        // Forehead creases & warm glabellar character lines
+        fg.strokeStyle = "rgba(122, 62, 46, 0.36)";
+        fg.lineCap = "round";
+        [182, 193, 204].forEach((fy, idx) => {
+          fg.lineWidth = 1.5 - idx * 0.2;
+          fg.beginPath();
+          fg.moveTo(222 + idx * 4, fy);
+          fg.quadraticCurveTo(256, fy - 3, 290 - idx * 4, fy);
+          fg.stroke();
+        });
+        // Crow's feet radial smile crinkles at outer eye corners
+        [-1, 1].forEach((side) => {
+          const ox = 256 + side * 44;
+          [-0.36, 0.0, 0.38].forEach((ang) => {
+            fg.lineWidth = 1.25;
+            fg.beginPath();
+            fg.moveTo(ox, 232 + ang * 8);
+            fg.lineTo(ox + side * 14, 232 + ang * 22);
+            fg.stroke();
+          });
+        });
+        // Nasolabial smile folds hugging mustache curve
+        fg.strokeStyle = "rgba(116, 56, 42, 0.44)";
+        fg.lineWidth = 2.4;
+        [-1, 1].forEach((side) => {
+          fg.beginPath();
+          fg.moveTo(256 + side * 15, 256);
+          fg.quadraticCurveTo(256 + side * 35, 273, 256 + side * 39, 300);
+          fg.stroke();
+        });
+        // Fine senior skin pores & subtle warm lentigines (age freckles)
+        for (let i = 0; i < 4200; i++) {
+          const px = 166 + Math.random() * 180;
+          const py = 158 + Math.random() * 176;
+          fg.fillStyle = Math.random() < 0.09 ? "rgba(136, 72, 48, 0.26)" : "rgba(88, 42, 30, 0.07)";
+          fg.fillRect(px, py, Math.random() < 0.09 ? 2 : 1.3, 1.3);
+        }
+      });
+      const faceBump = tex(512, 512, (bg, W, H) => {
+        bg.fillStyle = "#808080";
+        bg.fillRect(0, 0, W, H);
+        bg.strokeStyle = "#3c3c3c";
+        bg.lineCap = "round";
+        [182, 193, 204].forEach((fy) => {
+          bg.lineWidth = 2.0;
+          bg.beginPath();
+          bg.moveTo(222, fy);
+          bg.quadraticCurveTo(256, fy - 3, 290, fy);
+          bg.stroke();
+        });
+        [-1, 1].forEach((side) => {
+          const ox = 256 + side * 44;
+          [-0.36, 0.0, 0.38].forEach((ang) => {
+            bg.lineWidth = 1.5;
+            bg.beginPath();
+            bg.moveTo(ox, 232 + ang * 8);
+            bg.lineTo(ox + side * 14, 232 + ang * 22);
+            bg.stroke();
+          });
+          bg.lineWidth = 3.0;
+          bg.beginPath();
+          bg.moveTo(256 + side * 15, 256);
+          bg.quadraticCurveTo(256 + side * 35, 273, 256 + side * 39, 300);
+          bg.stroke();
+        });
+        for (let i = 0; i < 6500; i++) {
+          const v = 108 + Math.floor(Math.random() * 40);
+          bg.fillStyle = `rgb(${v},${v},${v})`;
+          bg.fillRect(Math.random() * W, Math.random() * H, 1.6, 1.6);
+        }
+      });
+      const faceRough = tex(256, 256, (rg, W, H) => {
+        rg.fillStyle = "#b8b8b8"; // natural matte skin (0.72)
+        rg.fillRect(0, 0, W, H);
+        // Subtle dewy warmth on nose tip & upper cheeks (0.42)
+        [
+          [128, 132, 18],
+          [106, 126, 18],
+          [150, 126, 18],
+          [128, 96, 24],
+        ].forEach(([cx, cy, rr]) => {
+          const gg = rg.createRadialGradient(cx, cy, 2, cx, cy, rr);
+          gg.addColorStop(0, "rgba(112,112,112,0.8)");
+          gg.addColorStop(1, "rgba(184,184,184,0)");
+          rg.fillStyle = gg;
+          rg.beginPath();
+          rg.arc(cx, cy, rr, 0, PI * 2);
+          rg.fill();
+        });
+      });
+      const skinHumanMat = new T.MeshStandardMaterial({
+        map: faceTex,
+        bumpMap: faceBump,
+        bumpScale: 0.011,
+        roughnessMap: faceRough,
+        roughness: 0.72,
+        metalness: 0.01,
+      });
+      // Front-centered UV SphereGeometry (-PI/2 aligns canvas u=0.5 squarely onto +Z face!)
+      const hg = new T.SphereGeometry(0.295, 72, 56, -PI / 2);
+      const ha = hg.attributes.position;
+      for (let i = 0; i < ha.count; i++) {
+        const x = ha.getX(i), y = ha.getY(i) * 1.07;
+        let z = ha.getZ(i);
         const near = (cx, cy, r) => (z > 0 ? Math.exp(-((Math.abs(x) - cx) ** 2 + (y - cy) ** 2) / (r * r)) : 0);
-        const ch = near(0.14, -0.055, 0.078);
-        z += ch * 0.026 - near(0.1, 0.04, 0.05) * 0.032 + near(0.09, 0.11, 0.06) * 0.02;
-        a.setXYZ(i, x, y, z);
-        c.copy(base).lerp(rosy, ch * 0.88);
-        col.push(c.r, c.g, c.b);
+        // Broad benevolent brow ridge, deep eye sockets, warm cheekbones, sculpted chin/jaw
+        const cheek = near(0.145, -0.048, 0.078);
+        const socket = near(0.10, 0.042, 0.052);
+        const brow = near(0.095, 0.115, 0.064);
+        const jaw = y < -0.08 && z > -0.05 ? Math.exp(-((Math.abs(x) - 0.12) ** 2 + (y + 0.18) ** 2) / 0.022) : 0;
+        z += cheek * 0.028 - socket * 0.036 + brow * 0.026 + jaw * 0.016;
+        ha.setXYZ(i, x, y, z);
       }
-      g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
-      g.computeVertexNormals();
-      mesh(g, new T.MeshStandardMaterial({ vertexColors: true, bumpMap: skinBump, bumpScale: 0.008, roughness: 0.58 }), 0, 0, 0, head);
+      hg.computeVertexNormals();
+      mesh(hg, skinHumanMat, 0, 0, 0, head);
     }
 
-    // Subtle sculpted ears beneath curls & glasses temples
+    // Sculpted anatomical ears matched warmly to skinHumanMat
     [-1, 1].forEach((q) => {
-      S(0.055, skin, q * 0.285, 0.015, 0.0, head).scale.set(0.45, 1.0, 0.72);
+      const ear = group(q * 0.285, 0.01, -0.01, head);
+      ear.rotation.y = q * 0.22;
+      S(0.054, warmSkinMat, 0, 0, 0, ear).scale.set(0.38, 1.05, 0.68);
+      O(0.038, 0.01, M(0xc88062, 0.68), q * 0.008, 0.005, 0.004, ear).rotation.y = PI / 2;
+      S(0.024, M(0xa65848, 0.74), q * 0.006, 0.0, 0.006, ear).scale.set(0.5, 0.85, 0.55);
     });
 
-    // Detailed procedural radial alpine-blue iris texture (lifelike depth & specular warmth!)
-    const irisTex = tex(128, 128, (g, W, H) => {
+    // High-res 256x256 radial alpine-blue iris texture + glossy wet cornea dome!
+    const irisTex = tex(256, 256, (g, W, H) => {
       const cx = W / 2, cy = H / 2;
-      const rad = g.createRadialGradient(cx, cy, 6, cx, cy, 58);
-      rad.addColorStop(0, "#0b1424");
-      rad.addColorStop(0.32, "#0b1424");
-      rad.addColorStop(0.38, "#1e5a9e");
-      rad.addColorStop(0.72, "#3b82c4");
-      rad.addColorStop(0.92, "#153059");
-      rad.addColorStop(1, "#0d1b33");
+      const rad = g.createRadialGradient(cx, cy, 12, cx, cy, 118);
+      rad.addColorStop(0, "#090f1c");
+      rad.addColorStop(0.31, "#090f1c");
+      rad.addColorStop(0.37, "#164d8c");
+      rad.addColorStop(0.62, "#2f7ac2");
+      rad.addColorStop(0.84, "#1c4a7d");
+      rad.addColorStop(0.95, "#0d1f3a");
+      rad.addColorStop(1, "#091529");
       g.fillStyle = rad;
       g.beginPath();
-      g.arc(cx, cy, 60, 0, PI * 2);
+      g.arc(cx, cy, 120, 0, PI * 2);
       g.fill();
-      g.strokeStyle = "rgba(186, 230, 253, 0.35)";
-      g.lineWidth = 1.5;
-      for (let i = 0; i < 24; i++) {
-        const ang = (i / 24) * PI * 2;
+      for (let i = 0; i < 42; i++) {
+        const ang = (i / 42) * PI * 2;
+        g.strokeStyle = i % 3 ? "rgba(186, 230, 253, 0.28)" : "rgba(15, 38, 72, 0.35)";
+        g.lineWidth = i % 2 ? 2.2 : 1.4;
         g.beginPath();
-        g.moveTo(cx + Math.cos(ang) * 24, cy + Math.sin(ang) * 24);
-        g.lineTo(cx + Math.cos(ang) * 52, cy + Math.sin(ang) * 52);
+        g.moveTo(cx + Math.cos(ang) * 44, cy + Math.sin(ang) * 44);
+        g.lineTo(cx + Math.cos(ang) * 108, cy + Math.sin(ang) * 108);
         g.stroke();
       }
     });
-    const irisMat = new T.MeshStandardMaterial({ map: irisTex, roughness: 0.12, metalness: 0.08 });
-
-    const lens = new T.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.6, depthWrite: false });
+    const irisMat = new T.MeshStandardMaterial({ map: irisTex, roughness: 0.1, metalness: 0.08 });
+    const corneaMat = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.02,
+      metalness: 0.25,
+      depthWrite: false,
+    });
+    const lens = new T.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.12, roughness: 0.04, metalness: 0.55, depthWrite: false });
     const eyes = [], lids = [], happyCrescents = [];
     [-1, 1].forEach((q) => {
       const x = q * 0.1;
-      const e = group(x, 0.042, 0.22, head);
+      const e = group(x, 0.042, 0.222, head);
       eyes.push(e);
-      S(0.044, M(0xf6f3ef, 0.16), 0, 0, 0, e);
-      mesh(new T.CircleGeometry(0.024, 24), irisMat, 0, 0, 0.043, e);
-      S(0.006, M(0xffffff, 0.05, 0, 1.15), 0.009, 0.009, 0.047, e);
-      S(0.003, M(0xffffff, 0.1, 0, 0.7), -0.007, -0.006, 0.046, e);
+      // Warm ivory sclera + corner tear duct caruncle + recessed iris + wet cornea shell
+      S(0.044, M(0xf3ede6, 0.18), 0, 0, 0, e);
+      S(0.008, M(0xd17972, 0.38), -q * 0.036, -0.006, 0.024, e);
+      mesh(new T.CircleGeometry(0.0235, 28), irisMat, 0, 0, 0.0432, e);
+      S(0.0465, corneaMat, 0, 0, 0.002, e);
+      S(0.0065, M(0xffffff, 0.04, 0, 1.25), 0.009, 0.009, 0.0475, e);
+      S(0.0032, M(0xffffff, 0.08, 0, 0.75), -0.007, -0.006, 0.0468, e);
 
-      const lid = mesh(new T.SphereGeometry(0.049, 20, 10, 0, PI * 2, 0, PI * 0.36), skin, x, 0.042, 0.222, head);
-      lid.rotation.x = 0.25;
+      // Thick soft sculpted upper eyelid + dark lash line + gentle lower tear bag (warm skin matched!)
+      const lid = mesh(new T.SphereGeometry(0.0495, 24, 12, 0, PI * 2, 0, PI * 0.38), warmSkinMat, x, 0.042, 0.224, head);
+      lid.rotation.x = 0.22;
       lids.push(lid);
+      mesh(new T.TorusGeometry(0.044, 0.004, 8, 20, PI * 0.78), M(0x3a2a24, 0.8), x, 0.046, 0.246, head).rotation.set(0.28, 0, PI * 0.11);
+      mesh(new T.TorusGeometry(0.044, 0.006, 8, 20, PI * 0.72), M(0xc88266, 0.70), x, 0.034, 0.242, head).rotation.set(-0.4, 0, PI * 1.14);
 
       // Happy laughing crescent eye arc (appears during Laugh / Wink!)
-      const hc = O(0.038, 0.008, dark, x, 0.03, 0.268, head, PI * 0.82);
+      const hc = O(0.038, 0.0075, M(0x3a241d, 0.7), x, 0.032, 0.268, head, PI * 0.82);
       hc.rotation.z = PI * 0.09;
       hc.visible = false;
       happyCrescents.push(hc);
 
-      O(0.072, 0.007, gold, x, 0.025, 0.348, head);
+      // Classic round gold wire spectacles
+      O(0.072, 0.0065, gold, x, 0.025, 0.348, head);
       mesh(new T.CircleGeometry(0.068, 28), lens, x, 0.025, 0.348, head).castShadow = false;
-      limb(V(q * 0.168, 0.035, 0.345), V(q * 0.3, 0.045, 0.04), 0.006, gold, head);
-      S(0.026, skin, q * 0.032, -0.055, 0.305, head);
+      limb(V(q * 0.168, 0.035, 0.345), V(q * 0.295, 0.045, 0.03), 0.0055, gold, head);
+      // Natural flared alar nostril wings blended smoothly to warm winter nose tone
+      S(0.027, M(0xcf7c66, 0.60), q * 0.030, -0.048, 0.298, head).scale.set(0.95, 0.82, 1.08);
+      S(0.011, M(0x4b1d1a, 0.92), q * 0.022, -0.060, 0.308, head).scale.set(1.1, 0.52, 0.68);
     });
     limb(V(-0.032, 0.045, 0.35), V(0.032, 0.045, 0.35), 0.005, gold, head);
-    limb(V(0, 0.04, 0.27), V(0, -0.035, 0.318), 0.02, skin, head, 0.032);
-    S(0.048, M(0xd96b64, 0.48), 0, -0.045, 0.326, head); // Rosy glossy nose
+    // Multi-part sculpted human nose (broader bridge blending organically into rosy winter tip!)
+    limb(V(0, 0.066, 0.262), V(0, -0.026, 0.312), 0.028, M(0xd68e70, 0.64), head, 0.039);
+    S(0.045, M(0xc96e62, 0.50), 0, -0.036, 0.320, head).scale.set(1.14, 0.86, 0.92);
 
-    // Expressive Mouth with Warm Teeth & Smile Lip
-    const mouth = group(0, -0.13, 0.306, head);
+    // ANATOMICAL MOUTH WITH REAL SCULPTED INDIVIDUAL UPPER & LOWER TEETH, GUMS, LIPS & TONGUE!
+    const mouth = group(0, -0.124, 0.285, head);
+    const toothMat = new T.MeshStandardMaterial({ color: 0xf1ebd9, roughness: 0.22, metalness: 0.02 });
+    const gumMat = new T.MeshStandardMaterial({ color: 0x994246, roughness: 0.48, metalness: 0.02 });
+    const lipMat = new T.MeshStandardMaterial({ color: 0xa6534b, roughness: 0.48, metalness: 0.01 });
+    const lowerJaw = group(0, 0, 0, mouth);
     {
-      const sh = new T.Shape();
-      sh.moveTo(-0.078, 0.01);
-      sh.quadraticCurveTo(0, -0.01, 0.078, 0.01);
-      sh.quadraticCurveTo(0, -0.105, -0.078, 0.01);
-      mesh(new T.ShapeGeometry(sh, 16), new T.MeshBasicMaterial({ color: 0x5c1015 }), 0, 0, 0, mouth);
-      B(0.088, 0.018, 0.006, white, 0, -0.008, 0.004, mouth);
-      S(0.025, M(0xe0606b, 0.5), 0, -0.042, 0.002, mouth).scale.set(1.3, 0.55, 0.3);
-      mesh(new T.TubeGeometry(new T.QuadraticBezierCurve3(V(-0.078, 0.01, 0.004), V(0, -0.11, 0.016), V(0.078, 0.01, 0.004)), 20, 0.009, 8), M(0xcc5b56, 0.4), 0, 0, 0, mouth);
-    }
+      // Deep shaded recessed oral cavity (replaces flat sticker paper mouth!)
+      const cavity = S(0.088, M(0x220608, 0.96), 0, -0.022, -0.026, mouth);
+      cavity.scale.set(1.02, 0.68, 0.66);
 
-    const cheeks = [-1, 1].map((q) => {
-      const c = S(0.06, M(0xe57c76, 0.65), q * 0.155, -0.06, 0.235, head);
-      c.scale.set(1, 0.8, 0.65);
-      return c;
-    });
+      // Soft moist upper gum arch (subtle, tucked cleanly under upper lip & mustache!)
+      const upperGumCurve = new T.CatmullRomCurve3([
+        V(-0.070, 0.016, -0.006),
+        V(-0.036, 0.021, 0.020),
+        V(0.0, 0.023, 0.026),
+        V(0.036, 0.021, 0.020),
+        V(0.070, 0.016, -0.006),
+      ]);
+      mesh(new T.TubeGeometry(upperGumCurve, 20, 0.0095, 8), gumMat, 0, 0, 0, mouth);
 
-    // Dense Sculpted Curly 3D Beard (solves neck-gap completely!) + Fluffy Fuzz Strands
-    const beardGroup = group(0, 0, 0, head);
-    S(0.22, hairM, 0, -0.35, 0.07, beardGroup).scale.set(1.15, 1.32, 0.78);
-    for (let row = 0; row < 4; row++) {
-      const count = 7 - row;
-      const y = -0.16 - row * 0.12;
-      const halfSpan = 0.22 - row * 0.045;
-      for (let i = 0; i < count; i++) {
-        const u = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
-        S(0.085 + (1 - Math.abs(u)) * 0.02, hairM, u * halfSpan, y - (1 - u * u) * 0.03, 0.19 - Math.abs(u) * 0.06 + row * 0.005, beardGroup);
-      }
-    }
-    strands(beardGroup, 1400, () => {
-      const an = rnd(-1.45, 1.45), k = rnd(), e = Math.abs(an) / 1.45, w = 1 - k * 0.65;
-      return [
-        V(Math.sin(an) * 0.27 * w, -0.18 + e * 0.17 - k * (0.46 - 0.25 * e), Math.cos(an) * 0.21 * (1 - k * 0.35) + 0.08).add(jit(0.015)),
-        V(Math.sin(an) * 0.45, -1, Math.cos(an) * 0.3).add(jit(0.35)),
-        rnd(0.06, 0.13),
+      // 10 Individual Sculpted Upper Teeth along curved dental arch (natural ivory enamel!)
+      const upperSpec = [
+        [-4.5, 0.013, 0.017], [-3.5, 0.013, 0.019], [-2.5, 0.0135, 0.021],
+        [-1.5, 0.0125, 0.020], [-0.5, 0.0165, 0.023], [0.5, 0.0165, 0.023],
+        [1.5, 0.0125, 0.020], [2.5, 0.0135, 0.021], [3.5, 0.013, 0.019], [4.5, 0.013, 0.017],
       ];
+      upperSpec.forEach(([idx, tw, th]) => {
+        const ang = (idx / 5.2) * 0.92;
+        const tx = Math.sin(ang) * 0.071;
+        const tz = Math.cos(ang) * 0.032 - 0.004;
+        const ty = 0.005 - (1 - Math.cos(ang)) * 0.008;
+        const tooth = new T.Mesh(new T.SphereGeometry(1, 10, 8), toothMat);
+        tooth.scale.set(tw * 0.56, th * 0.62, 0.0062);
+        tooth.position.set(tx, ty, tz);
+        tooth.rotation.y = ang;
+        mouth.add(tooth);
+      });
+
+      // Lower gum arch + 8 Individual Lower Sculpted Teeth inside lowerJaw (drop open when laughing!)
+      const lowerGumCurve = new T.CatmullRomCurve3([
+        V(-0.060, -0.044, -0.008),
+        V(-0.031, -0.048, 0.017),
+        V(0.0, -0.049, 0.022),
+        V(0.031, -0.048, 0.017),
+        V(0.060, -0.044, -0.008),
+      ]);
+      mesh(new T.TubeGeometry(lowerGumCurve, 18, 0.0095, 8), gumMat, 0, 0, 0, lowerJaw);
+      for (let i = -3.5; i <= 3.5; i += 1) {
+        const ang = (i / 4.3) * 0.86;
+        const tx = Math.sin(ang) * 0.061;
+        const tz = Math.cos(ang) * 0.027 - 0.005;
+        const lt = new T.Mesh(new T.SphereGeometry(1, 9, 7), toothMat);
+        lt.scale.set(0.0068, 0.0095, 0.0056);
+        lt.position.set(tx, -0.036, tz);
+        lt.rotation.y = ang;
+        lowerJaw.add(lt);
+      }
+
+      // Moist curved pink tongue nestled inside lower teeth arch
+      const tongue = S(0.036, M(0xb85258, 0.36), 0, -0.044, 0.003, lowerJaw);
+      tongue.scale.set(1.12, 0.40, 0.82);
+
+      // Natural soft mature lower lip (moves down naturally with jaw, NOT thick neon ring!)
+      const lowerLipCurve = new T.CatmullRomCurve3([
+        V(-0.080, -0.005, -0.004),
+        V(-0.046, -0.045, 0.026),
+        V(0.0, -0.056, 0.032),
+        V(0.046, -0.045, 0.026),
+        V(0.080, -0.005, -0.004),
+      ]);
+      mesh(new T.TubeGeometry(lowerLipCurve, 24, 0.0102, 10), lipMat, 0, 0, 0, lowerJaw);
+      // Thin natural upper lip margin tucked below mustache
+      const upperLipCurve = new T.CatmullRomCurve3([
+        V(-0.080, -0.001, 0.001),
+        V(-0.036, 0.022, 0.030),
+        V(0.0, 0.018, 0.034),
+        V(0.036, 0.022, 0.030),
+        V(0.080, -0.001, 0.001),
+      ]);
+      mesh(new T.TubeGeometry(upperLipCurve, 22, 0.0072, 8), lipMat, 0, 0, 0, mouth);
+    }
+
+    // No stuck-on pink cheek spheres! Natural winter blush is painted organically inside faceTex.
+    const cheeks = [];
+
+    // SILKY FLOWING WAVY HUMAN HAIR LOCK TEXTURES (replaces ALL ping-pong spheres & spiky cones!)
+    const hairStrandTex = tex(256, 512, (g, W, H) => {
+      g.fillStyle = "#e8e2d7";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 420; i++) {
+        const x = Math.random() * W;
+        const bright = Math.random();
+        g.strokeStyle =
+          bright < 0.16
+            ? "rgba(155, 152, 150, 0.65)" // silver depth strand
+            : bright < 0.34
+            ? "rgba(222, 212, 194, 0.68)" // warm cream aged strand
+            : "rgba(255, 253, 249, 0.85)"; // luminous silky white strand
+        g.lineWidth = 0.8 + Math.random() * 1.9;
+        g.beginPath();
+        g.moveTo(x, 0);
+        for (let y = 0; y <= H; y += 32) {
+          g.lineTo(x + Math.sin(y * 0.025 + i) * 3.5, y);
+        }
+        g.stroke();
+      }
+    });
+    const hairStrandBump = tex(128, 256, (g, W, H) => {
+      g.fillStyle = "#787878";
+      g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 240; i++) {
+        const x = Math.random() * W;
+        const v = 50 + Math.floor(Math.random() * 185);
+        g.strokeStyle = `rgb(${v},${v},${v})`;
+        g.lineWidth = 1.1;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x, H);
+        g.stroke();
+      }
+    });
+    const lockMatLight = new T.MeshStandardMaterial({
+      map: hairStrandTex,
+      bumpMap: hairStrandBump,
+      bumpScale: 0.032,
+      roughness: 0.66,
+      metalness: 0.05,
+      color: 0xf4f0e8,
+    });
+    const lockMatShade = new T.MeshStandardMaterial({
+      map: hairStrandTex,
+      bumpMap: hairStrandBump,
+      bumpScale: 0.03,
+      roughness: 0.78,
+      metalness: 0.02,
+      color: 0xc9cbd1,
     });
 
-    // Plump Handlebar Mustache & Expressive Eyebrows
-    const stache = group(0, 0, 0, head);
+    // Helper: sculpted tapered wavy 3D hair lock along CatmullRomCurve3 (zero seams, zero foam balls!)
+    function addHairLock(parent, pts, maxR, mat, segs = 14) {
+      const curve = new T.CatmullRomCurve3(pts);
+      const geo = new T.TubeGeometry(curve, segs, 1, 7, false);
+      const pos = geo.attributes.position;
+      const radial = 8;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        // Organic taper: fuller near root/mid, silky tapered wavy tip
+        const r = maxR * (0.68 + 0.42 * Math.sin(t * PI * 0.85)) * Math.pow(Math.max(0.08, 1 - t * 0.92), 0.75);
+        const center = curve.getPointAt(t);
+        for (let j = 0; j < radial; j++) {
+          const idx = i * radial + j;
+          const vx = pos.getX(idx) - center.x;
+          const vy = pos.getY(idx) - center.y;
+          const vz = pos.getZ(idx) - center.z;
+          // Flatten slightly along Z for ribbon-like silky lock flow instead of sausage tubes!
+          pos.setXYZ(idx, center.x + vx * r, center.y + vy * r, center.z + vz * r * 0.65);
+        }
+      }
+      geo.computeVertexNormals();
+      const m = new T.Mesh(geo, mat);
+      m.castShadow = m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    // Lush Full Rounded Cloud-Beard (sits majestically across upper chest, CLEAR above belt!)
+    const beardGroup = group(0, 0, 0, head);
+    // Soft deep inner shadow core closing neck gap & giving voluminous full silhouette
+    const innerCore = S(0.24, lockMatShade, 0, -0.34, 0.05, beardGroup);
+    innerCore.scale.set(1.22, 0.96, 0.80);
+    // Layer 1: Inner wide shadow wavy locks
+    for (let i = 0; i < 24; i++) {
+      const u = (i / 23) * 2 - 1;
+      const ang = u * 1.42;
+      const rx = Math.sin(ang) * 0.275;
+      const rz = Math.cos(ang) * 0.195 + 0.045;
+      const sY1 = -0.205 + Math.pow(Math.abs(u), 1.1) * 0.22;
+      const len = 0.25 + (1 - u * u) * 0.14 + rnd(-0.025, 0.03);
+      const wave = rnd(-0.03, 0.03);
+      addHairLock(
+        beardGroup,
+        [
+          V(rx, sY1, rz),
+          V(rx * 1.24 + wave, sY1 - len * 0.36, rz + 0.045),
+          V(rx * 1.12 - wave, sY1 - len * 0.72, rz + 0.015),
+          V(rx * 0.68 + wave * 0.6, sY1 - len, rz - 0.03),
+        ],
+        0.055,
+        lockMatShade,
+        12
+      );
+    }
+    // Layer 2: Primary billowy flowing wavy white chest locks (rounded scalloped cloud!)
+    for (let i = 0; i < 30; i++) {
+      const u = (i / 29) * 2 - 1;
+      const ang = u * 1.32;
+      const rx = Math.sin(ang) * 0.255;
+      const rz = Math.cos(ang) * 0.215 + 0.088;
+      const startY = -0.212 + Math.pow(Math.abs(u), 1.1) * 0.215;
+      const len = 0.26 + (1 - u * u) * 0.165 + rnd(-0.025, 0.03);
+      const wave = (i % 2 ? 1 : -1) * rnd(0.02, 0.044);
+      addHairLock(
+        beardGroup,
+        [
+          V(rx, startY, rz),
+          V(rx * 1.26 + wave, startY - len * 0.34, rz + 0.072),
+          V(rx * 1.06 - wave, startY - len * 0.70, rz + 0.048),
+          V(rx * 0.56 + wave * 0.6, startY - len, rz - 0.008),
+        ],
+        0.048,
+        lockMatLight,
+        14
+      );
+    }
+    // Layer 3: Full temple side-burns & ear-framing wisps (covers side jaw cleanly on Bullet!)
+    [-1, 1].forEach((side) => {
+      for (let k = 0; k < 6; k++) {
+        const zOff = 0.01 + k * 0.032;
+        addHairLock(
+          beardGroup,
+          [
+            V(side * (0.285 - k * 0.012), 0.17 - k * 0.015, zOff),
+            V(side * (0.31 - k * 0.01), 0.02 - k * 0.02, zOff + 0.035),
+            V(side * (0.285 - k * 0.018), -0.14 - k * 0.025, zOff + 0.06),
+            V(side * (0.23 - k * 0.025), -0.28 - k * 0.02, zOff + 0.05),
+          ],
+          0.036,
+          k < 2 ? lockMatShade : lockMatLight,
+          12
+        );
+      }
+    });
+
+    // Full Lush Sweeping Handlebar Mustache (curled tips framing warm toothy smile!)
+    const stache = group(0, 0.012, 0, head);
     [-1, 1].forEach((q) => {
-      const p = new T.CatmullRomCurve3([V(q * 0.01, -0.085, 0.31), V(q * 0.09, -0.092, 0.305), V(q * 0.17, -0.11, 0.255), V(q * 0.21, -0.085, 0.21)]);
-      mesh(new T.TubeGeometry(p, 16, 0.036, 8), hairM, 0, 0, 0, stache);
-      S(0.026, hairM, q * 0.21, -0.085, 0.21, stache);
-    });
-    strands(stache, 260, (i) => {
-      const q = i % 2 ? 1 : -1, k = rnd();
-      return [V(q * (0.012 + k * 0.16), -0.095 - k * k * 0.06, 0.315 - k * k * 0.08).add(jit(0.012)), V(q, -0.45 - k, 0.05).add(jit(0.22)), rnd(0.045, 0.08)];
+      for (let k = 0; k < 7; k++) {
+        const lift = (k - 3) * 0.0085;
+        const spread = 0.036 + k * 0.0075;
+        addHairLock(
+          stache,
+          [
+            V(q * 0.006, -0.072 + lift * 0.55, 0.324),
+            V(q * 0.078, -0.076 + lift, 0.316),
+            V(q * (0.155 + spread * 0.32), -0.098 + lift, 0.278),
+            V(q * (0.228 + spread * 0.65), -0.076 + lift * 1.45, 0.214),
+          ],
+          0.029 - Math.abs(k - 3) * 0.003,
+          k < 2 ? lockMatShade : lockMatLight,
+          12
+        );
+      }
     });
 
+    // Expressive Plush Bushy Silver-White Eyebrows (framing top rims of gold glasses!)
     const brows = group(0, 0, 0, head);
     [-1, 1].forEach((q) => {
-      const p = new T.CatmullRomCurve3([V(q * 0.04, 0.125, 0.295), V(q * 0.1, 0.145, 0.285), V(q * 0.165, 0.12, 0.24)]);
-      mesh(new T.TubeGeometry(p, 10, 0.022, 6), hairM, 0, 0, 0, brows);
-    });
-    strands(brows, 140, (i) => {
-      const q = i % 2 ? 1 : -1, k = rnd();
-      return [V(q * (0.045 + k * 0.13), 0.12 + Math.sin(k * PI) * 0.02, 0.29 - k * k * 0.07).add(jit(0.006)), V(q, 0.15 - k * 0.45, 0.2).add(jit(0.18)), rnd(0.025, 0.05)];
+      for (let k = 0; k < 5; k++) {
+        const dy = k * 0.0075;
+        addHairLock(
+          brows,
+          [
+            V(q * (0.034 + k * 0.007), 0.104 + dy, 0.296),
+            V(q * (0.095 + k * 0.008), 0.128 + dy, 0.292),
+            V(q * (0.172 + k * 0.007), 0.102 + dy * 0.4, 0.246),
+          ],
+          0.022,
+          k === 0 ? lockMatShade : lockMatLight,
+          8
+        );
+      }
     });
 
-    // Soft Sculpted Back Curls + Plush Brim + Naturally Draped Tail Santa Hat!
-    for (let i = 0; i < 9; i++) {
-      const an = PI + ((i - 4) / 4.2) * 1.05;
-      S(0.088, hairM, Math.sin(an) * 0.25, -0.02 + Math.cos(i * 1.3) * 0.045, Math.cos(an) * 0.24, head);
+    // Flowing Wavy Back & Side Head Hair Locks (ZERO ping-pong balls!)
+    for (let i = 0; i < 28; i++) {
+      const u = (i / 27) * 2 - 1;
+      const an = PI + u * 1.44;
+      const r0 = 0.268;
+      const x0 = Math.sin(an) * r0;
+      const z0 = Math.cos(an) * r0;
+      const len = 0.28 + (1 - u * u) * 0.12 + rnd(-0.03, 0.04);
+      const wave = (i % 2 ? 1 : -1) * 0.024;
+      addHairLock(
+        head,
+        [
+          V(x0, 0.16, z0),
+          V(x0 * 1.08 + wave, 0.04, z0 * 1.08),
+          V(x0 * 1.13 - wave, 0.16 - len * 0.65, z0 * 1.12),
+          V(x0 * 0.96, 0.16 - len, z0 * 1.04),
+        ],
+        0.046,
+        i % 3 === 0 ? lockMatShade : lockMatLight,
+        12
+      );
     }
-    O(0.275, 0.066, hairM, 0, 0.21, -0.01, head).rotation.x = PI / 2 - 0.13;
-    strands(head, 420, () => {
+
+    // Plush Soft Shearling Hat Brim + Floppy Sideways-Draped Royal Velvet Santa Hat!
+    O(0.278, 0.068, hairM, 0, 0.21, -0.01, head).rotation.x = PI / 2 - 0.13;
+    furBand(head, 280, () => {
       const an = rnd(0, PI * 2), b = rnd(0, PI * 2);
       const r = V(Math.sin(an), 0, Math.cos(an));
       const d = r.clone().multiplyScalar(Math.cos(b)).setY(Math.sin(b));
-      return [r.multiplyScalar(0.272).setY(0.21 + Math.cos(an) * 0.03).addScaledVector(d, 0.048), d, 0.035];
+      return [r.multiplyScalar(0.278).setY(0.21 + Math.cos(an) * 0.03).addScaledVector(d, 0.052), d, 0.046];
     });
-    const hatPts = [V(0, 0.22, -0.01), V(0.03, 0.42, -0.06), V(0.11, 0.53, -0.22), V(0.19, 0.44, -0.4), V(0.23, 0.3, -0.49)];
-    const hatRadii = [0.27, 0.18, 0.115, 0.065, 0.035];
-    hatPts.forEach((p, idx) => {
-      if (idx < hatPts.length - 1) {
-        const next = hatPts[idx + 1];
-        limb(p, next, hatRadii[idx], suit, head);
-        S(hatRadii[idx + 1] * 0.96, suit, next.x, next.y, next.z, head);
+    // Floppy classic Santa cap draping gracefully to the side (+X) & slightly back!
+    const hatCurve = new T.CatmullRomCurve3([
+      V(0, 0.22, -0.01),
+      V(0.05, 0.38, -0.05),
+      V(0.20, 0.42, -0.14),
+      V(0.35, 0.30, -0.22),
+      V(0.41, 0.14, -0.24),
+    ]);
+    const hatGeo = new T.TubeGeometry(hatCurve, 28, 1, 20, false);
+    {
+      const hp = hatGeo.attributes.position, radial = 21;
+      for (let i = 0; i <= 28; i++) {
+        const t = i / 28;
+        const r = 0.278 * Math.pow(1 - t * 0.87, 1.04);
+        const fold = 1 + 0.038 * Math.sin(t * PI * 3.5);
+        const ctr = hatCurve.getPointAt(t);
+        for (let j = 0; j < radial; j++) {
+          const idx = i * radial + j;
+          hp.setXYZ(
+            idx,
+            ctr.x + (hp.getX(idx) - ctr.x) * r * fold,
+            ctr.y + (hp.getY(idx) - ctr.y) * r * fold,
+            ctr.z + (hp.getZ(idx) - ctr.z) * r * fold
+          );
+        }
       }
-    });
-    const pom = S(0.086, hairM, 0.23, 0.28, -0.5, head);
-    fluff(pom, V(0, 0, 0), 0.072, 180);
+      hatGeo.computeVertexNormals();
+    }
+    mesh(hatGeo, suit, 0, 0, 0, head);
+    const pom = S(0.092, hairM, 0.42, 0.11, -0.24, head);
+    fluff(pom, V(0, 0, 0), 0.078, 175);
 
     // Pose updater supporting "ride", "dismount", and "walk" + expressions!
     let forcedExpression = "auto";
@@ -992,23 +1457,27 @@
 
       head.rotation.z = isLaugh ? Math.sin(t * 8) * 0.055 : isWink ? 0.08 : Math.sin(t * 1.5) * 0.02;
 
-      // Mouth shape
+      // Mouth & real lower jaw articulation (upper teeth stay anchored while jaw drops open!)
       if (isCheer) {
-        mouth.scale.set(0.62, 1.15, 1);
+        mouth.scale.set(0.88, 1.02, 1);
+        lowerJaw.position.y = -0.022;
       } else if (isLaugh) {
         const pulse = 0.5 + 0.5 * Math.abs(Math.sin(t * 8));
-        mouth.scale.set(1.18, 0.8 + pulse * 0.55, 1);
+        mouth.scale.set(1.12, 0.96 + pulse * 0.14, 1);
+        lowerJaw.position.y = -0.016 - pulse * 0.018;
       } else if (isWink) {
         mouth.scale.set(1.08, 0.72, 1);
+        lowerJaw.position.y = 0.004;
       } else {
-        mouth.scale.set(1.02, 0.65, 1);
+        mouth.scale.set(1.06, 0.64, 1);
+        lowerJaw.position.y = 0.008;
       }
 
-      // Cheeks, brows & mustache lift
+      // Cheeks (baked naturally), brows & mustache lift
       const smileVal = isLaugh || isCheer ? 1 : 0.6;
       cheeks.forEach((c) => (c.position.y = -0.072 + smileVal * 0.024));
-      stache.position.y = smileVal * 0.012;
-      brows.position.y = isCheer ? 0.042 : isLaugh ? 0.026 : 0.008;
+      stache.position.y = 0.012 + smileVal * 0.01;
+      brows.position.y = isCheer ? 0.032 : isLaugh ? 0.018 : 0.004;
 
       // Eyes, blinking & happy crescent squints
       eyes.forEach((e, idx) => {
@@ -1023,8 +1492,9 @@
         }
       });
 
-      // Hat pom-pom gentle bounce
-      pom.position.x = 0.23 + Math.sin(t * 7.5) * 0.045 * Math.min(1, 0.25 + speed / 8);
+      // Floppy hat pom-pom gentle bounce along side drape!
+      pom.position.x = 0.42 + Math.sin(t * 7.5) * 0.032 * Math.min(1, 0.25 + speed / 8);
+      pom.position.y = 0.11 + Math.cos(t * 7.5) * 0.018 * Math.min(1, 0.25 + speed / 8);
     }
 
     return {
