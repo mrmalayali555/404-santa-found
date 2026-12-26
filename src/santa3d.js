@@ -208,6 +208,53 @@
     headlightSpot.position.set(0, 1.7, 1.3);
     headlightSpot.target.position.set(0, 0, 12);
     bikeBody.add(headlightSpot, headlightSpot.target);
+
+    // Volumetric GLSL Headlight Beam Cone (turns physically with handlebars & fades on engine shutoff!)
+    const headBeamGeo = new T.ConeGeometry(3.2, 14.5, 28, 1, true);
+    headBeamGeo.translate(0, -7.25, 0);
+    headBeamGeo.rotateX(-PI / 2);
+    const headBeamMat = new T.ShaderMaterial({
+      uniforms: { uIntensity: { value: 1.0 } },
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      side: T.DoubleSide,
+      vertexShader:
+        "varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }",
+      fragmentShader:
+        "uniform float uIntensity; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float distFade=pow(clamp(vUv.y,0.0,1.0), 1.6); float edge=pow(abs(dot(vN,vV)), 1.55); float a=distFade*edge*0.18*uIntensity; gl_FragColor=vec4(1.0,0.92,0.72,a); }",
+    });
+    const headBeam = new T.Mesh(headBeamGeo, headBeamMat);
+    headBeam.position.set(0, 1.68, 0.42);
+    headBeam.rotation.x = 0.085;
+    steerPivot.add(headBeam);
+
+    // Soft red rear brake-light reflection pool on wet road/snow directly behind Bullet!
+    const tailPoolTex = tex(64, 64, (g) => {
+      const rg = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+      rg.addColorStop(0, "rgba(255,48,38,0.68)");
+      rg.addColorStop(0.5, "rgba(255,30,22,0.22)");
+      rg.addColorStop(1, "rgba(255,20,16,0)");
+      g.fillStyle = rg;
+      g.fillRect(0, 0, 64, 64);
+    });
+    const tailPoolMat = new T.MeshBasicMaterial({
+      map: tailPoolTex,
+      transparent: true,
+      opacity: 0.25,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    });
+    const tailPool = new T.Mesh(new T.PlaneGeometry(2.6, 3.8), tailPoolMat);
+    tailPool.rotation.x = -PI / 2;
+    tailPool.position.set(0, 0.08, -2.6);
+    bikeBody.add(tailPool);
+
+    // Exhaust vapor nozzle anchor at chrome silencer tip
+    const exhaustTip = new T.Object3D();
+    exhaustTip.position.set(0.33, 0.55, -1.78);
+    bikeBody.add(exhaustTip);
+
     bike.scale.setScalar(1.15);
 
     /* ================= 2. UPGRADED EXPRESSIVE 3D SANTA ================= */
@@ -1861,6 +1908,9 @@
       tailHalo,
       carrierLantern,
       headlightSpot,
+      headBeamMat,
+      tailPoolMat,
+      exhaustTip,
       lensGlow,
       headHalo,
       santa,

@@ -603,6 +603,46 @@
   const fillLight = new T.PointLight(0xffd2a0, 0, 10, 2);
   scene.add(fillLight);
 
+  // Cold-air Bullet exhaust vapor puffs & subtle rear-tire wet track stamps along highway
+  const EXHAUST_N = 52;
+  const exArr = new Float32Array(EXHAUST_N * 3);
+  const exVel = [...Array(EXHAUST_N)].map(() => V(0, 0, 0));
+  const exLife = new Float32Array(EXHAUST_N);
+  for (let i = 0; i < EXHAUST_N; i++) exArr[i * 3 + 1] = -20;
+  const exGeo = new T.BufferGeometry();
+  exGeo.setAttribute("position", new T.BufferAttribute(exArr, 3));
+  const exCan = document.createElement("canvas");
+  exCan.width = exCan.height = 32;
+  const eg = exCan.getContext("2d");
+  const egr = eg.createRadialGradient(16, 16, 1, 16, 16, 16);
+  egr.addColorStop(0, "rgba(220,232,248,0.52)");
+  egr.addColorStop(1, "rgba(210,225,245,0)");
+  eg.fillStyle = egr;
+  eg.fillRect(0, 0, 32, 32);
+  const exhaustPts = new T.Points(
+    exGeo,
+    new T.PointsMaterial({ size: 0.72, map: new T.CanvasTexture(exCan), transparent: true, opacity: 0.62, depthWrite: false })
+  );
+  exhaustPts.frustumCulled = false;
+  scene.add(exhaustPts);
+  let exEmitAcc = 0;
+
+  const TRACK_N = 84;
+  const trackGeo = new T.PlaneGeometry(0.28, 0.92);
+  trackGeo.rotateX(-PI / 2);
+  const trackMat = new T.MeshBasicMaterial({ color: 0x0b0f18, transparent: true, opacity: 0.36, depthWrite: false });
+  const trackMesh = new T.InstancedMesh(trackGeo, trackMat, TRACK_N);
+  const trackD = new T.Object3D();
+  for (let i = 0; i < TRACK_N; i++) {
+    trackD.position.set(0, -10, 0);
+    trackD.updateMatrix();
+    trackMesh.setMatrixAt(i, trackD.matrix);
+  }
+  trackMesh.frustumCulled = false;
+  scene.add(trackMesh);
+  let trackIdx = 0;
+  let lastTrackPos = null;
+
   const clock = new T.Clock();
   let fpsAccum = 0;
   let fpsFrames = 0;
@@ -645,6 +685,8 @@
       sb.kickstandPivot.rotation.set(1.85 * (1 - ksDeploy), -0.45 * (1 - ksDeploy), 0);
       sb.steerPivot.rotation.y = steer;
       sb.headlightSpot.intensity = 0.18;
+      if (sb.headBeamMat) sb.headBeamMat.uniforms.uIntensity.value = 0.0;
+      if (sb.tailPoolMat) sb.tailPoolMat.opacity = 0.04;
       sb.lensGlow.material.emissiveIntensity = 0.18;
       sb.headHalo.material.opacity = 0.1;
       sb.tailLightMat.emissiveIntensity = 0.1;
@@ -683,6 +725,8 @@
       smoothSteer += (wantSteer - smoothSteer) * Math.min(1, dt * 7);
       sb.steerPivot.rotation.y = smoothSteer;
       sb.headlightSpot.intensity = 3.2;
+      if (sb.headBeamMat) sb.headBeamMat.uniforms.uIntensity.value = 1.0;
+      if (sb.tailPoolMat) sb.tailPoolMat.opacity = isBraking ? 0.85 : 0.28;
       sb.lensGlow.material.emissiveIntensity = 0.75;
       sb.headHalo.material.opacity = 0.42;
       sb.tailLightMat.emissiveIntensity = isBraking ? 2.8 : 0.7;
@@ -734,6 +778,8 @@
 
       const brakingNow = pk < 0.92;
       sb.headlightSpot.intensity = 3.2 - pk * 1.4;
+      if (sb.headBeamMat) sb.headBeamMat.uniforms.uIntensity.value = 1.0 - pk * 0.45;
+      if (sb.tailPoolMat) sb.tailPoolMat.opacity = brakingNow ? 0.85 : 0.28;
       sb.lensGlow.material.emissiveIntensity = 0.75 - pk * 0.25;
       sb.headHalo.material.opacity = 0.42 - pk * 0.14;
       sb.tailLightMat.emissiveIntensity = brakingNow ? 2.8 : 0.7;
@@ -775,6 +821,8 @@
       sb.kickstandPivot.rotation.set(1.85 * (1 - deploy) + bounce, -0.45 * (1 - deploy), 0);
       sb.steerPivot.rotation.y = barLock;
       sb.headlightSpot.intensity = 1.8 * (1 - fade * 0.9);
+      if (sb.headBeamMat) sb.headBeamMat.uniforms.uIntensity.value = Math.max(0, 0.55 * (1 - fade));
+      if (sb.tailPoolMat) sb.tailPoolMat.opacity = 0.22 * (1 - fade);
       sb.lensGlow.material.emissiveIntensity = 0.5 * (1 - fade * 0.64);
       sb.headHalo.material.opacity = 0.28 * (1 - fade * 0.64);
       sb.tailLightMat.emissiveIntensity = 0.7 * (1 - fade * 0.85);
@@ -895,10 +943,10 @@
       displaySpeed = 0;
       bikeSpeedAudio = 0;
 
-      // Open Santa's Front Door smoothly INWARD (+1.45 rad) & light warm hearth foyer!
+      // Open Santa's Front Door smoothly INWARD (+1.45 rad) & light flickering warm hearth foyer!
       const doorOpen = Math.max(0, Math.min(1, (wk - 0.28) / 0.44));
       world.doorPivot.rotation.y = doorOpen * 1.45;
-      world.foyerLight.intensity = doorOpen * 1.35;
+      world.foyerLight.intensity = doorOpen * (1.42 + Math.sin(t * 9.2) * 0.12 + Math.sin(t * 15.7) * 0.06);
     } else if (jt < HERO_START) {
       // Beat 8: Finale celebration on glowing house porch beside parked Bullet & reindeer team!
       phaseName = "home";
@@ -911,7 +959,7 @@
       displaySpeed = 0;
       bikeSpeedAudio = 0;
       world.doorPivot.rotation.y = 1.45;
-      world.foyerLight.intensity = 1.35;
+      world.foyerLight.intensity = 1.45 + Math.sin(t * 9.2) * 0.12 + Math.sin(t * 15.7) * 0.06;
     } else {
       // Beat 9: Hero Interactive Showcase — Santa lowers his waving arm & reacts to every click/tap like Talking Tom!
       phaseName = "hero";
@@ -924,7 +972,7 @@
       displaySpeed = 0;
       bikeSpeedAudio = 0;
       world.doorPivot.rotation.y = 1.45;
-      world.foyerLight.intensity = 1.35;
+      world.foyerLight.intensity = 1.5 + Math.sin(t * 9.2) * 0.12 + Math.sin(t * 15.7) * 0.06;
     }
 
     // Carol proximity & cheer trigger
@@ -1061,6 +1109,44 @@
       carol,
       (popVol) => audio.playFireworkPop(popVol)
     );
+    // Exhaust vapor puffs & curved rear-tire track trail along highway
+    const engineRunning = phaseName === "ride" || phaseName === "park" || (phaseName === "stand" && jt < PARK_END + 0.14);
+    exEmitAcc += dt;
+    if (engineRunning && sb.exhaustTip && exEmitAcc > 0.045) {
+      exEmitAcc = 0;
+      const wp = sb.exhaustTip.getWorldPosition(V(0, 0, 0));
+      const idx = Math.floor(Math.random() * EXHAUST_N);
+      exArr[idx * 3] = wp.x;
+      exArr[idx * 3 + 1] = wp.y;
+      exArr[idx * 3 + 2] = wp.z;
+      exVel[idx].set(-fRoad.x * (0.4 + speed * 0.25) + (Math.random() - 0.5) * 0.35, 0.55 + Math.random() * 0.35, -fRoad.z * (0.4 + speed * 0.25) + (Math.random() - 0.5) * 0.35);
+      exLife[idx] = 0.85;
+    }
+    for (let i = 0; i < EXHAUST_N; i++) {
+      if (exLife[i] > 0) {
+        exLife[i] -= dt;
+        const j = i * 3;
+        exArr[j] += exVel[i].x * dt;
+        exArr[j + 1] += exVel[i].y * dt;
+        exArr[j + 2] += exVel[i].z * dt;
+      } else {
+        exArr[i * 3 + 1] = -20;
+      }
+    }
+    exGeo.attributes.position.needsUpdate = true;
+
+    if (phaseName === "ride") {
+      const tirePt = sb.bike.position.clone().addScaledVector(fRoad, -1.32);
+      if (!lastTrackPos || tirePt.distanceTo(lastTrackPos) > 0.82) {
+        lastTrackPos = tirePt.clone();
+        trackD.position.set(tirePt.x, 0.052, tirePt.z);
+        trackD.rotation.set(0, Math.atan2(fRoad.x, fRoad.z), 0);
+        trackD.updateMatrix();
+        trackMesh.setMatrixAt(trackIdx++ % TRACK_N, trackD.matrix);
+        trackMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     if (sleighTeam) sleighTeam.updateSleigh(t, greetSleigh, dt);
     updateHud(u, displaySpeed * 3.6, phaseName);
     ren.render(scene, cam);

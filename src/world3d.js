@@ -309,12 +309,16 @@
         float st2=step(.995,h2)*smoothstep(.38,.04,length(fract(s2)-.5))*(.6+.4*sin(t*1.6+h2*50.));
         vec3 sc1=mix(vec3(.78,.88,1.),vec3(1.,.90,.72),fract(h1*17.));
         c+=(sc1*st1*.9 + vec3(.95,.97,1.)*st2*1.2)*smoothstep(.03,.16,y);
-        // Volumetric layered Borealis curtains (emerald -> teal -> magenta/violet)
-        for(int i=0;i<3;i++){float k=float(i),base=.15+k*.075+.065*sin(a*2.1+t*.09+k*1.9)+.055*n(normalize(v.xz)*3.5+k*7.+t*.06);
-        float q=y-base,band=smoothstep(-.025,.018,q)*exp(-max(q,0.)*6.8),ray=.3+.7*n(normalize(v.xz)*52.+n(normalize(v.xz)*6.5+t*.08)*5.2+t*.16);
-        vec3 ac=mix(vec3(.04,.92,.56),vec3(.12,.68,.88),smoothstep(0.,.11,q));
+        // Volumetric layered Borealis curtains (smoother emerald -> teal -> violet ribbons)
+        for(int i=0;i<3;i++){float k=float(i),base=.15+k*.075+.065*sin(a*2.1+t*.08+k*1.9)+.05*n(normalize(v.xz)*3.2+k*7.+t*.05);
+        float q=y-base,band=smoothstep(-.03,.022,q)*exp(-max(q,0.)*6.2),ray=.42+.58*n(normalize(v.xz)*42.+n(normalize(v.xz)*5.5+t*.07)*4.2+t*.13);
+        vec3 ac=mix(vec3(.04,.90,.56),vec3(.12,.68,.88),smoothstep(0.,.11,q));
         ac=mix(ac,vec3(.48,.18,.88),smoothstep(.09,.24,q));
-        c+=ac*band*ray*.58;}
+        c+=ac*band*ray*.56;}
+        // Subtle high-altitude drifting winter clouds catching moonlight & aurora glow
+        float cl=n(vec2(a*5.5+t*.012,y*9.5-t*.004))*.62+n(vec2(a*12.-t*.018,y*20.))*.38;
+        float clMask=smoothstep(.48,.78,cl)*smoothstep(.03,.16,y)*smoothstep(.72,.28,y);
+        c=mix(c,c+vec3(.08,.12,.19),clMask*.42);
         // Textured Moon with maria craters + subtle atmospheric ice halo
         vec3 m=normalize(vec3(.45,.36,-.82));float r=acos(clamp(dot(v,m),-1.,1.))/.044;
         float craters=n(v.xy*85.)*n(v.yz*48.)*n(v.zx*60.);
@@ -499,8 +503,8 @@
       })
     );
     const bank = new T.MeshStandardMaterial({ color: 0xdce8fa, bumpMap: snowBump, bumpScale: 0.04, roughness: 0.9, side: T.DoubleSide });
-    ribbon(-6.6, -4, 0.16, bank, -0.12);
-    ribbon(4, 6.6, 0.04, bank, 0.12);
+    ribbon(-7.6, -3.95, 0.08, bank, -0.06);
+    ribbon(3.95, 7.6, 0.02, bank, 0.06);
 
     const ground = new T.PlaneGeometry(600, 600, 180, 180);
     ground.rotateX(-PI / 2);
@@ -545,10 +549,10 @@
     groundSnowMat.vertexColors = true;
     mesh(ground, groundSnowMat, 0, 0, -60);
 
-    // 4. Smooth Alpine Mountain Ridges (no origami low-poly pyramids!)
+    // 4. Dual-Range Atmospheric Alpine Mountains (distant snow peaks + outer-clear foothills!)
     for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * PI * 2, h = rnd(58, 112);
-      const g = new T.ConeGeometry(rnd(72, 105), h, 48, 20), p = g.attributes.position, col = [];
+      const a = (i / 24) * PI * 2, h = rnd(66, 122);
+      const g = new T.ConeGeometry(rnd(76, 112), h, 48, 20), p = g.attributes.position, col = [];
       for (let j = 0; j < p.count; j++) {
         const x = p.getX(j), y = p.getY(j), z = p.getZ(j), k = y / h + 0.5;
         const ridge = Math.sin(x * 0.14 + z * 0.11 + i) * Math.cos(z * 0.13 - x * 0.09) * (1 - k) * 11;
@@ -565,11 +569,52 @@
       const m = mesh(
         g,
         new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02, fog: true }),
-        Math.sin(a) * 265,
+        Math.sin(a) * 295,
         h / 2 - 8,
-        Math.cos(a) * 285 - 65
+        Math.cos(a) * 315 - 65
       );
       m.castShadow = false;
+    }
+    // Inner mid-ground foothill ridge ring placed cleanly OUTSIDE road & pine forest (layered depth, zero overlap!)
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * PI * 2 + 0.19;
+      const mx = Math.sin(a) * rnd(210, 232);
+      const mz = Math.cos(a) * rnd(222, 246) - 65;
+      if (roadDist(mx, mz) < 95 || Math.hypot(mx, mz - (-235)) < 85) continue;
+      const h = rnd(30, 52);
+      const g = new T.ConeGeometry(rnd(40, 62), h, 36, 14), p = g.attributes.position, col = [];
+      for (let j = 0; j < p.count; j++) {
+        const x = p.getX(j), y = p.getY(j), z = p.getZ(j), k = y / h + 0.5;
+        const ridge = Math.sin(x * 0.22 + z * 0.18 + i * 2) * (1 - k) * 6.5;
+        p.setXYZ(j, x + ridge, y + ridge * 0.18, z - ridge * 0.6);
+        const sm = Math.min(1, Math.max(0, (k - 0.42 + ridge * 0.02) * 3.0));
+        col.push(0.10 + sm * 0.46, 0.14 + sm * 0.50, 0.23 + sm * 0.56);
+      }
+      g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      const fm = mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, fog: true }), mx, h / 2 - 6, mz);
+      fm.castShadow = false;
+    }
+
+    // Low-lying drifting winter valley mist layers (soft feathered horizon depth, zero heavy cost!)
+    const mistTex = tex(128, 128, (g) => {
+      const mg = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+      mg.addColorStop(0, "rgba(185,210,245,0.28)");
+      mg.addColorStop(0.55, "rgba(150,180,224,0.10)");
+      mg.addColorStop(1, "rgba(140,170,215,0)");
+      g.fillStyle = mg;
+      g.fillRect(0, 0, 128, 128);
+    });
+    const mistMat = new T.MeshBasicMaterial({ map: mistTex, transparent: true, opacity: 0.48, depthWrite: false });
+    const mistPlanes = [];
+    for (let i = 0; i < 14; i++) {
+      const mp = new T.Mesh(new T.PlaneGeometry(rnd(34, 58), rnd(18, 32)), mistMat);
+      mp.rotation.x = -PI / 2;
+      const sideX = (i % 2 ? 1 : -1) * rnd(18, 52);
+      const baseZ = -230 + i * 24 + rnd(-8, 8);
+      mp.position.set(sideX, rnd(0.85, 2.2), baseZ);
+      scene.add(mp);
+      mistPlanes.push({ m: mp, x0: sideX, z0: baseZ, sp: rnd(0.18, 0.36), ph: rnd(0, PI * 2) });
     }
 
     const end = road.getPointAt(1);
@@ -613,9 +658,11 @@
         for (let i = 0; i < p.count; i++) {
           if (p.getY(i) < 0) {
             const ang = Math.atan2(p.getZ(i), p.getX(i));
-            const f = 0.88 + 0.22 * Math.sin(ang * 7) + 0.09 * Math.cos(ang * 11);
+            const f = 0.84 + 0.26 * Math.sin(ang * 7) + 0.12 * Math.cos(ang * 11);
             p.setX(i, p.getX(i) * f);
             p.setZ(i, p.getZ(i) * f);
+            // Natural heavy snow-laden outer bough droop
+            p.setY(i, p.getY(i) - Math.max(0, f - 0.92) * 0.48);
           }
         }
         g.computeVertexNormals();
@@ -990,23 +1037,26 @@
     S(0.32, warm, 0, 0, 0, starGroup);
     glow(0xffc83a, 4.5, 0.45, 3.85, 0.35, starB, 0.75);
 
-    // Strapped Chenda/Dhol Drum + Drumsticks on troupe[2]
+    // Strapped Chenda/Dhol Drum + Animated Drumsticks on troupe[2]
     const drum = C(0.4, 0.4, 0.8, M(0xa4522a), 0, 1.12, 0.56, troupe[2].g);
     drum.rotation.z = PI / 2;
     [-0.4, 0.4].forEach((x) => (C(0.42, 0.42, 0.06, white, x, 1.12, 0.56, troupe[2].g).rotation.z = PI / 2));
-    [-1, 1].forEach((s) => {
+    const drumSticks = [-1, 1].map((s) => {
       limb(V(s * 0.2, 1.65, 0.1), V(s * 0.36, 1.12, 0.56), 0.025, gold, troupe[2].g); // shoulder strap
-      limb(V(s * 0.28, 1.35, 0.42), V(s * 0.1, 1.18, 0.58), 0.02, wood, troupe[2].g); // drumsticks
+      const sg = group(s * 0.28, 1.38, 0.42, troupe[2].g);
+      limb(V(0, 0, 0), V(s * -0.18, -0.18, 0.18), 0.02, wood, sg); // articulated drumstick!
+      return sg;
     });
 
-    // Pappa (Carol Santa) with smooth sculpted layered beard & balloon strings gripped in hand!
+    // Pappa (Carol Santa) with smooth sculpted layered beard & gently floating balloon cluster!
     const pappa = troupe[4];
     C(0.06, 0.26, 0.48, white, 0, -0.34, 0.24, pappa.head).rotation.x = -0.18;
     [-0.1, 0.1].forEach((mx) => S(0.1, white, mx, -0.12, 0.28, pappa.head).scale.set(1.2, 0.75, 0.75));
+    const balloonGroup = group(-0.42, 1.0, 0.12, pappa.g);
     [0xff4d4d, 0x4dd2ff, 0xffd24d, 0x66e08a, 0xd97bff].forEach((c, i) => {
-      const b = V(-0.45 + Math.cos(i * 1.3) * 0.42, 2.75 + (i % 3) * 0.35, 0.2 + Math.sin(i * 1.3) * 0.28);
-      limb(V(-0.42, 1.0, 0.12), b, 0.008, white, pappa.g);
-      S(0.28, M(c, 0.28, 0, 0.4), b.x, b.y, b.z, pappa.g);
+      const b = V(-0.03 + Math.cos(i * 1.3) * 0.42, 1.75 + (i % 3) * 0.35, 0.08 + Math.sin(i * 1.3) * 0.28);
+      limb(V(0, 0, 0), b, 0.008, white, balloonGroup);
+      S(0.28, M(c, 0.28, 0, 0.4), b.x, b.y, b.z, balloonGroup);
     });
 
     // Lantern on real wooden pole held by troupe[1] + troupe[6] with warm processional light!
@@ -1332,9 +1382,11 @@
         o.head.rotation.z = Math.sin(t * 2 + i) * 0.08;
       });
       singers.forEach((o, i) => {
-        o.g.rotation.z = Math.sin(t * 2.4 + i * 0.6) * 0.05;
+        o.g.rotation.z = Math.sin(t * 2.4 + i * 0.6) * 0.055;
         o.mouth.scale.set(1, 0.6 + Math.abs(Math.sin(t * 4.5 + i)) * 0.7, 1);
+        o.arms.forEach((a, j) => (a.rotation.x = Math.sin(t * 2.4 + i * 0.7 + j * 0.3) * 0.09));
       });
+      hl.intensity = 1.8 + Math.sin(t * 7.8) * 0.16 + Math.sin(t * 13.1) * 0.08;
       notes.forEach((n, i) => {
         const q = (t * 0.18 + i / notes.length) % 1;
         n.position.set(-5 + i * 1.05 + Math.sin(t + i), 2.5 + q * 5, 4.7);
@@ -1351,18 +1403,37 @@
           o.arms.forEach((a, j) => (a.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 4 + i) * 0.25)));
         }
       });
+      // Lively Kerala procession animations: rhythmic Chenda drumstick strikes, swaying Nakshathram star & floating balloons!
+      drumSticks.forEach((sg, idx) => {
+        sg.rotation.x = Math.sin(t * 11.5 + idx * PI) * 0.42;
+      });
+      starGroup.rotation.y = Math.sin(t * 1.3) * 0.32;
+      starGroup.rotation.z = Math.sin(t * 2.1) * 0.12;
+      balloonGroup.rotation.z = Math.sin(t * 1.8) * 0.14;
+      balloonGroup.rotation.x = Math.cos(t * 1.4) * 0.09;
 
       elves.forEach((el, idx) => {
         const waveVal = done ? 1.55 + Math.sin(t * 6.5 + idx) * 0.45 : 0.2 + Math.sin(t * 3 + idx) * 0.12;
         el.arms[1].rotation.z = waveVal;
       });
 
+      // Active snowman-building children animations!
       const rx = -5 + Math.sin(t * 0.7) * 1.3;
       roller.g.position.x = rx - 1.1;
+      roller.g.rotation.z = Math.sin(t * 1.4) * 0.06;
+      roller.arms.forEach((a, j) => (a.rotation.x = -0.75 + Math.sin(t * 2.8 + j * 0.4) * 0.25));
       ball.position.x = rx;
       ball.rotation.z = -rx * 2;
       const lift = Math.sin(t * 1.3) * 0.5 + 0.5;
       newHead.position.set(2.6, 2.4 + lift * 0.5, -0.8);
+      placer.arms.forEach((a) => (a.rotation.x = -0.55 - lift * 0.85));
+      deco.arms.forEach((a, j) => (a.rotation.x = -0.5 + Math.sin(t * 2.6 + j * PI) * 0.38));
+
+      // Gentle drifting valley mist sheets
+      mistPlanes.forEach((mp) => {
+        mp.m.position.x = mp.x0 + Math.sin(t * mp.sp + mp.ph) * 6.5;
+        mp.m.position.z = mp.z0 + Math.cos(t * mp.sp * 0.7 + mp.ph) * 4.5;
+      });
 
       smoke.forEach(({ s, c, o }) => {
         const q = (t * 0.12 + o) % 1;
@@ -1375,7 +1446,7 @@
         const a = pt.geometry.attributes.position.array, b = [90, 70, 40][n], h = b / 2;
         for (let i = 0; i < a.length; i += 3) {
           a[i + 1] -= dt * (1.2 + n * 0.6);
-          a[i] += Math.sin(t + i) * dt * 0.4;
+          a[i] += dt * (0.42 + n * 0.22) + Math.sin(t + i) * dt * 0.35;
           if (Math.hypot(a[i] - bikePos.x, a[i + 2] - bikePos.z) < 3 && a[i + 1] < 4) {
             a[i] += dt * speed * (a[i] > bikePos.x ? 0.6 : -0.6);
           }
