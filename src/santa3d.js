@@ -1245,6 +1245,8 @@
       greetSleigh = false,
       idleRelaxed = false,
       cursorLook = null,
+      autoExprOverride = null,
+      isBraking = false,
       lookTargetWorld,
       steerAngle = 0,
     }) {
@@ -1546,17 +1548,24 @@
         });
       }
 
-      // 2. Head Look, Cursor Gaze Tracking & Facial Expressions (smile / laugh / wink / cheer / Talking-Tom reactions!)
+      // 2. Head Look, Cursor Gaze Tracking & Facial Expressions (focus / cruise / smile / laugh / wink / cheer / Talking-Tom!)
       let yaw = lookYawOverride !== null ? lookYawOverride : Math.sin(t * 0.7) * 0.12;
       let extraPitch = 0;
       if (lookYawOverride === null && lookTargetWorld) {
         santa.updateWorldMatrix(true, false);
         const localQ = santa.worldToLocal(lookTargetWorld.clone());
         yaw = Math.max(-1.05, Math.min(1.05, Math.atan2(localQ.x, localQ.z + 0.12)));
+      } else if (mode === "ride") {
+        // Real motorcyclist look-through-the-corner gaze + road vibration + braking pitch!
+        yaw = Math.max(-0.44, Math.min(0.44, steerAngle * 1.45)) + Math.sin(t * 0.9) * 0.045;
+        extraPitch = (isBraking ? 0.095 : -0.02 * Math.min(1, speed / 8)) + Math.sin(t * 14) * 0.012 * Math.min(1, speed / 8);
       } else if (idleRelaxed && cursorLook && !activeReaction) {
         yaw = Math.max(-0.58, Math.min(0.58, cursorLook.x * 0.48));
         extraPitch = Math.max(-0.24, Math.min(0.28, -cursorLook.y * 0.22));
       }
+      // Subtle wind flutter in beard & mustache while riding at speed!
+      const windFactor = mode === "ride" ? Math.min(1, speed / 9) : 0;
+      beardGroup.rotation.x += (windFactor * (0.065 + Math.sin(t * 18) * 0.018) - beardGroup.rotation.x) * Math.min(1, dt * 8);
       if (activeReaction === "nose") {
         // Classic Boop -> Inhale tilt back -> "ACHOO!" dramatic sneeze forward lunge
         if (rProg < 0.36) extraPitch = -0.34 * (rProg / 0.36);
@@ -1600,6 +1609,8 @@
         ? forcedExpression
         : waveImpulse > 0 || carol || greetSleigh || joyPulse
         ? "laugh"
+        : autoExprOverride
+        ? autoExprOverride
         : hoveredPart === "belly"
         ? "wink"
         : "smile";
@@ -1607,6 +1618,8 @@
       const isLaugh = activeExpr === "laugh";
       const isWink = activeExpr === "wink";
       const isCheer = activeExpr === "cheer";
+      const isFocus = activeExpr === "focus";
+      const isCruise = activeExpr === "cruise";
       const blink = t % 3.6 < 0.12;
 
       head.rotation.z =
@@ -1618,29 +1631,46 @@
           ? Math.sin(t * 9) * 0.06
           : isWink
           ? 0.09
+          : isFocus
+          ? Math.max(-0.08, Math.min(0.08, steerAngle * 0.3))
           : Math.sin(t * 1.5) * 0.02;
 
-      // Mouth & real lower jaw articulation (upper teeth stay anchored while jaw drops open!)
+      // Smoothly interpolated mouth & lower jaw articulation (zero robotic snap-cuts between expressions!)
+      let targetMX = 1.06, targetMY = 0.64, targetJawY = 0.008;
       if (isCheer) {
-        mouth.scale.set(0.88, 1.02, 1);
-        lowerJaw.position.y = -0.022;
+        targetMX = 0.88;
+        targetMY = 1.02;
+        targetJawY = -0.022;
       } else if (isLaugh) {
         const pulse = 0.5 + 0.5 * Math.abs(Math.sin(t * 8));
-        mouth.scale.set(1.12, 0.96 + pulse * 0.14, 1);
-        lowerJaw.position.y = -0.016 - pulse * 0.018;
+        targetMX = 1.12;
+        targetMY = 0.96 + pulse * 0.14;
+        targetJawY = -0.016 - pulse * 0.018;
       } else if (isWink) {
-        mouth.scale.set(1.08, 0.72, 1);
-        lowerJaw.position.y = 0.004;
-      } else {
-        mouth.scale.set(1.06, 0.64, 1);
-        lowerJaw.position.y = 0.008;
+        targetMX = 1.08;
+        targetMY = 0.72;
+        targetJawY = 0.004;
+      } else if (isFocus) {
+        targetMX = 0.92;
+        targetMY = 0.30;
+        targetJawY = 0.022;
+      } else if (isCruise) {
+        targetMX = 1.02;
+        targetMY = 0.44;
+        targetJawY = 0.016;
       }
+      const exprK = Math.min(1, dt * 8.5);
+      mouth.scale.x += (targetMX - mouth.scale.x) * exprK;
+      mouth.scale.y += (targetMY - mouth.scale.y) * exprK;
+      lowerJaw.position.y += (targetJawY - lowerJaw.position.y) * exprK;
 
-      // Cheeks (baked naturally), brows & mustache lift
-      const smileVal = isLaugh || isCheer ? 1 : 0.6;
+      // Cheeks, brows & mustache lift (smoothly interpolated + subtle knit on focus!)
+      const smileVal = isLaugh || isCheer ? 1 : isFocus ? 0.15 : isCruise ? 0.35 : 0.6;
       cheeks.forEach((c) => (c.position.y = -0.072 + smileVal * 0.024));
-      stache.position.y = 0.012 + smileVal * 0.01;
-      brows.position.y = isCheer ? 0.032 : isLaugh ? 0.018 : 0.004;
+      stache.position.y += (0.012 + smileVal * 0.01 - stache.position.y) * exprK;
+      const targetBrowY = isCheer ? 0.032 : isLaugh ? 0.018 : isFocus ? -0.015 : isCruise ? -0.002 : 0.004;
+      brows.position.y += (targetBrowY - brows.position.y) * exprK;
+      brows.rotation.x += ((isFocus ? 0.12 : 0) - brows.rotation.x) * exprK;
 
       // Eyes, blinking & happy crescent squints
       eyes.forEach((e, idx) => {
@@ -1650,8 +1680,10 @@
         e.visible = !squintHappy;
         lids[idx].visible = !squintHappy;
         if (!squintHappy) {
-          e.scale.y = blink ? 0.1 : isCheer ? 1.12 : 1.0;
-          lids[idx].rotation.x = blink ? 1.4 : isCheer ? 0.05 : 0.25;
+          const targetEyeY = blink ? 0.1 : isCheer ? 1.12 : isFocus ? 0.82 : isCruise ? 0.90 : 1.0;
+          const targetLidX = blink ? 1.4 : isCheer ? 0.05 : isFocus ? 0.44 : isCruise ? 0.34 : 0.25;
+          e.scale.y += (targetEyeY - e.scale.y) * Math.min(1, dt * 14);
+          lids[idx].rotation.x += (targetLidX - lids[idx].rotation.x) * Math.min(1, dt * 14);
         }
       });
 

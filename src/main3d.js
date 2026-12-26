@@ -349,7 +349,7 @@
     }
 
     // Highway Ride Shots
-    if (u < 0.045) {
+    if (u < 0.068) {
       const hPos = sb.head.getWorldPosition(V(0, 0, 0));
       const hDir = sb.head.getWorldDirection(V(0, 0, 0));
       return [12, hPos.clone().addScaledVector(hDir, 3.9).add(V(0, 0.25, 0)), hPos.add(V(0, -0.5, 0))];
@@ -660,6 +660,8 @@
     let lookTarget = null;
     let bikeSpeedAudio = speed;
     let displaySpeed = speed;
+    let rideTurnVal = 0;
+    let isBrakingNow = false;
 
     if (jt < RIDE_END) {
       // Beat 0: Highway Ride (with front brake dive & bright red brake tail light when slowing!)
@@ -670,7 +672,9 @@
       world.doorPivot.rotation.y = 0;
       world.foyerLight.intensity = 0;
       const turn = world.road.getTangentAt(Math.min(1, u + 0.015)).cross(fRoad).y;
+      rideTurnVal = turn;
       const isBraking = jt > RIDE_END - BRAKE_DUR;
+      isBrakingNow = isBraking;
       sb.bike.position.copy(pRoad).setY(0.05);
       sb.bike.lookAt(pRoad.x + fRoad.x, 0.05, pRoad.z + fRoad.z);
       sb.bike.rotateZ(Math.max(-0.2, Math.min(0.2, turn * (speed / 8))));
@@ -933,6 +937,24 @@
     wasCheer = cheer;
 
     if (carol) lookTarget = world.troupeAt();
+    else if (phaseName === "ride" && u > 0.155 && u < 0.215) lookTarget = world.yard.position;
+
+    // Story-reactive dynamic driving expressions (focus -> wink -> cruise -> smile -> cheer -> laugh -> curves -> cheer -> wink -> brake focus!)
+    let autoExprOverride = null;
+    if (phaseName === "ride") {
+      if (isBrakingNow) autoExprOverride = "focus";
+      else if (u < 0.030) autoExprOverride = "focus";
+      else if (u < 0.062) autoExprOverride = "wink";
+      else if (u < 0.145) autoExprOverride = "cruise";
+      else if (u < 0.285) autoExprOverride = "smile";
+      else if (u < 0.310) autoExprOverride = "cheer";
+      else if (u < 0.445) autoExprOverride = "laugh";
+      else if (u < 0.62) autoExprOverride = Math.abs(rideTurnVal) > 0.075 ? "focus" : "cruise";
+      else if (u < 0.72) autoExprOverride = "cheer";
+      else if (u < 0.775) autoExprOverride = "wink";
+      else if (u < 0.84) autoExprOverride = "cheer";
+      else autoExprOverride = "smile";
+    }
 
     // Update interactive Santa toast hint during Hero mode
     if (santaToast) {
@@ -980,6 +1002,8 @@
       greetSleigh,
       idleRelaxed,
       cursorLook,
+      autoExprOverride,
+      isBraking: isBrakingNow,
       lookTargetWorld: lookTarget,
       steerAngle: smoothSteer,
     });
