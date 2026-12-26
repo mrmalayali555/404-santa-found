@@ -377,6 +377,110 @@
     addCoachLantern(-1.72, sleighBodyY + 1.88, 0.88, true);
     addCoachLantern(1.42, sleighBodyY + 1.24, 0.88, false);
 
+    // Matching North Pole sparkling snow material for sleigh dustings & courtyard snowdrifts
+    const sleighSnow = world.helpers.snow;
+    const addSnowCap = (parent, x, y, z, sx, sy, sz, rotY = 0, rotZ = 0) => {
+      const m = S(1, sleighSnow, x, y, z, parent);
+      m.scale.set(sx, sy, sz);
+      m.rotation.set(0, rotY, rotZ);
+      m.castShadow = false;
+      m.receiveShadow = true;
+      return m;
+    };
+
+    // Festive Wrapped Gift Boxes piled cleanly inside the sleigh cargo bay & bench!
+    function addGiftBox(x, yBottom, z, w, h, d, wrapHex, ribHex, rotY = 0, addSnow = true) {
+      const gg = group(x, yBottom, z, sleigh);
+      gg.rotation.y = rotY;
+      const wrapMat = new T.MeshStandardMaterial({
+        color: wrapHex,
+        roughness: 0.42,
+        metalness: 0.08,
+        envMap,
+        envMapIntensity: 0.35,
+      });
+      const ribMat = new T.MeshStandardMaterial({
+        color: ribHex,
+        roughness: 0.28,
+        metalness: 0.56,
+        envMap,
+        envMapIntensity: 0.85,
+      });
+      B(w, h, d, wrapMat, 0, h * 0.5, 0, gg);
+      // Slight overhanging wrapped lid edge for authentic gift box silhouette
+      B(w + 0.03, Math.min(0.08, h * 0.18), d + 0.03, wrapMat, 0, h - Math.min(0.04, h * 0.09), 0, gg);
+      // Crossed satin ribbons
+      B(w * 0.15, h + 0.025, d + 0.045, ribMat, 0, h * 0.5, 0, gg);
+      B(w + 0.045, h + 0.025, d * 0.15, ribMat, 0, h * 0.5, 0, gg);
+      // Sculpted double-loop bow + center knot
+      [-1, 1].forEach((s) => {
+        const lp = O(Math.min(w, d) * 0.16, 0.018, ribMat, s * Math.min(w, d) * 0.14, h + 0.055, 0, gg);
+        lp.rotation.set(0.25, s * 0.35, s * -0.55);
+      });
+      S(0.032, ribMat, 0, h + 0.04, 0, gg);
+      if (addSnow) {
+        addSnowCap(gg, w * 0.16, h + 0.016, d * 0.12, w * 0.28, 0.032, d * 0.24, 0.4);
+      }
+      return gg;
+    }
+
+    const cargoFloorY = sleighBodyY + 0.13;
+    const benchTopY = sleighBodyY + 0.86;
+    // Lower layer resting solidly on sleigh floor (inside walls z ∈ [-0.73, +0.73])
+    addGiftBox(0.76, cargoFloorY, -0.24, 0.66, 0.68, 0.62, 0x136a40, 0xe5b954, 0.08, false);
+    addGiftBox(0.84, cargoFloorY, 0.34, 0.56, 0.60, 0.54, 0xb51826, 0xe5b954, -0.14, false);
+    addGiftBox(0.14, cargoFloorY, 0.26, 0.64, 0.58, 0.58, 0x1c4a82, 0xeef2f7, 0.12, false);
+    addGiftBox(0.12, cargoFloorY, -0.34, 0.58, 0.66, 0.56, 0xc9962e, 0xa81320, -0.06, false);
+    // Overflowing upper stacked gifts peeking prominently above curved crimson side rim!
+    addGiftBox(0.48, cargoFloorY + 0.66, -0.26, 0.48, 0.46, 0.46, 0xc21b2a, 0xf5ecd8, 0.22, true);
+    addGiftBox(0.80, cargoFloorY + 0.60, 0.30, 0.42, 0.40, 0.42, 0x0f766e, 0xe8bc57, -0.26, true);
+    addGiftBox(-0.66, benchTopY, 0.26, 0.48, 0.44, 0.48, 0xf0e6d2, 0xb31422, 0.18, true);
+    addGiftBox(-0.62, benchTopY, -0.30, 0.42, 0.38, 0.42, 0x9e121e, 0xe8bc57, -0.2, true);
+
+    // Fresh North Pole Snow resting on sleigh rails, crest, coach lanterns & brass runners
+    addSnowCap(sleigh, -2.02, sleighBodyY + 1.66, 0, 0.17, 0.068, 0.88, 0, 0.12);
+    addSnowCap(sleigh, 1.80, sleighBodyY + 1.07, 0, 0.15, 0.056, 0.86, 0, -0.18);
+    // Snow caps crowning both glowing coach lantern hoods
+    addSnowCap(sleigh, -1.72, sleighBodyY + 2.34, 0.88, 0.14, 0.052, 0.14);
+    addSnowCap(sleigh, 1.42, sleighBodyY + 1.70, 0.88, 0.14, 0.052, 0.14);
+    // Subtle powdery snow drifts nestled along outer curved brass runners
+    [-0.88, 0.88].forEach((rz) => {
+      addSnowCap(sleigh, -0.95, 0.085, rz, 0.42, 0.042, 0.085);
+      addSnowCap(sleigh, 0.55, 0.085, rz, 0.48, 0.04, 0.085);
+      addSnowCap(sleigh, 2.15, 1.15, rz, 0.11, 0.042, 0.085);
+    });
+
+    // Gentle local snowfall flurry shimmering naturally around the sleigh & reindeer
+    const flurryN = 75;
+    const flurryArr = new Float32Array(flurryN * 3);
+    for (let i = 0; i < flurryN; i++) {
+      flurryArr[i * 3] = rnd(-4.2, 10.6);
+      flurryArr[i * 3 + 1] = rnd(0.25, 6.2);
+      flurryArr[i * 3 + 2] = rnd(-2.6, 2.6);
+    }
+    const flurryGeo = new T.BufferGeometry();
+    flurryGeo.setAttribute("position", new T.BufferAttribute(flurryArr, 3));
+    const flakeTex = tex(32, 32, (g) => {
+      const q = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      q.addColorStop(0, "rgba(255,255,255,1)");
+      q.addColorStop(0.45, "rgba(235,245,255,0.75)");
+      q.addColorStop(1, "rgba(235,245,255,0)");
+      g.fillStyle = q;
+      g.fillRect(0, 0, 32, 32);
+    });
+    const flurryPts = new T.Points(
+      flurryGeo,
+      new T.PointsMaterial({
+        size: 0.28,
+        map: flakeTex,
+        color: 0xf4f8ff,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      })
+    );
+    teamGroup.add(flurryPts);
+
     /* ================= 2. FOUR REALISTIC PROCEDURAL REINDEER ================= */
     const antlerTex = tex(128, 256, (g, W, H) => {
       const grad = g.createLinearGradient(0, H, 0, 0);
@@ -784,6 +888,18 @@
       lanternGlows.forEach((g, i) => {
         g.material.opacity = 0.64 + greetMix * 0.12 + Math.sin(t * 5.2 + i * 2.4) * 0.07;
       });
+
+      // Gentle falling snow flurry drifting continuously over the sleigh & reindeer
+      const fa = flurryGeo.attributes.position.array;
+      for (let i = 0; i < flurryN; i++) {
+        const j = i * 3;
+        fa[j + 1] -= dt * (0.55 + (i % 5) * 0.08);
+        fa[j] += Math.sin(t * 0.9 + i) * dt * 0.18;
+        if (fa[j + 1] < 0.15) {
+          fa[j + 1] = 5.8 + (i % 3) * 0.3;
+        }
+      }
+      flurryGeo.attributes.position.needsUpdate = true;
     }
 
     return { teamGroup, sleigh, reindeer, updateSleigh };
