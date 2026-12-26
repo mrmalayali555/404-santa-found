@@ -248,8 +248,9 @@
   }
 
   function toggleSound() {
-    // If browser blocked autoplay until first gesture, 1st click unlocks sound instead of muting it!
-    if (audio.enabled && audio.isPendingUnlock()) {
+    // Prevent the same tap/gesture that just unlocked AudioContext from immediately muting on its trailing click
+    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (audio.enabled && (audio.isPendingUnlock() || nowMs - (audio._lastUnlockedAt || 0) < 450)) {
       audio.unlockNow();
       syncAudioBtn();
       return;

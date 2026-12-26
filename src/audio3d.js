@@ -36,6 +36,7 @@
       this.finaleMode = false;
       this._unlockBound = false;
       this.onStateChange = null;
+      this._lastUnlockedAt = 0;
     }
 
     initDefault() {
@@ -81,6 +82,9 @@
         if (!AC) return false;
         this.ctx = new AC();
         this.ctx.onstatechange = () => {
+          if (this.ctx && this.ctx.state === "running") {
+            this._lastUnlockedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+          }
           if (this.onStateChange) this.onStateChange();
         };
 
