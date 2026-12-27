@@ -105,7 +105,7 @@
   const WALK_TO_SLEIGH_END = 40.6;
   const GREET_SLEIGH_END = 45.4;
   const WALK_HOME_END = 50.4;
-  const HERO_START = 54.8;
+  const HERO_START = 52.8;
   const STOP_U = 0.965;
 
   let jt = 0;
@@ -362,9 +362,7 @@
       return [2, rel(-8.5, 2.8, 1.5), santaPos.clone().add(V(0, 2.0, 0))];
     }
     if (camMode === 3) {
-      if (phaseName === "home" || phaseName === "hero") {
-        return [24, world.houseGroup.localToWorld(V(0.65, 2.55, 9.7)), world.houseGroup.localToWorld(V(0.0, 2.35, 3.85))];
-      }
+      // Real dynamic head-coupled Hero Close-Up (tracks head bob, sneeze, laugh & mobile ticks!)
       const hPos = sb.head.getWorldPosition(V(0, 0, 0));
       const hDir = sb.head.getWorldDirection(V(0, 0, 0));
       return [3, hPos.clone().addScaledVector(hDir, 4.2).add(V(0, 0.25, 0)), hPos.add(V(0, -0.35, 0))];
@@ -391,11 +389,8 @@
     if (phaseName === "walk") {
       return [17, world.houseGroup.localToWorld(V(1.6, 4.6, 26.5)), world.houseGroup.localToWorld(V(3.2, 3.6, 4.0))];
     }
-    if (phaseName === "home") {
+    if (phaseName === "home" || phaseName === "hero") {
       return [18, world.houseGroup.localToWorld(V(2.2, 5.4, 35.6)), world.houseGroup.localToWorld(V(3.8, 4.9, 2.5))];
-    }
-    if (phaseName === "hero") {
-      return [24, world.houseGroup.localToWorld(V(0.65, 2.55, 9.7)), world.houseGroup.localToWorld(V(0.0, 2.35, 3.85))];
     }
 
     if (u < 0.068) {
@@ -637,6 +632,9 @@
     const meta = sb.triggerReaction(part);
     if (!meta) return;
     spawnTouchSparks(hit.point, part === "nose" || part === "beard");
+    if (typeof navigator !== "undefined" && navigator.vibrate) {
+      try { navigator.vibrate(part === "belly" ? [22, 30, 24] : [18]); } catch (_) {}
+    }
     audio.unlockNow();
     if (part === "nose") audio.playBoopSneeze();
     else if (part === "hat") audio.playJingle();
@@ -1158,15 +1156,15 @@
       cp.sub(ct).multiplyScalar(1.36).add(ct);
     }
     const camLerp = 1 - Math.exp(-dt * (shotId !== lastShot ? 2.4 : 5.2));
-    const snap = lastShot < 0 || shotId === 12 || shotId === 14 || shotId === 3 || shotId === 24;
+    const snap = lastShot < 0 || shotId === 12 || shotId === 14 || shotId === 3;
     camP.lerp(cp, snap ? 1 : camLerp);
     camT.lerp(ct, snap ? 1 : camLerp);
     if ((Math.abs(shotId - lastShot) > 0 && camP.distanceTo(cp) < 1.5) || lastShot < 0) lastShot = shotId;
 
     fillLight.position.copy(camP);
-    fillLight.intensity = carol || shotId === 24
-      ? 0.48
-      : shotId === 12 || shotId === 3 || shotId === 19 || shotId === 16 || shotId === 21 || shotId === 22 || shotId === 23 || arrived
+    fillLight.intensity = carol || shotId === 3
+      ? 0.45
+      : shotId === 12 || shotId === 19 || shotId === 16 || shotId === 21 || shotId === 22 || shotId === 23 || arrived
       ? 0.3
       : 0;
     cam.position.copy(camP);
