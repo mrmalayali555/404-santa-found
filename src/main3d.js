@@ -21,6 +21,7 @@
   const loaderFill = $("loader-fill");
   const loaderPct = $("loader-pct");
   const loaderStage = $("loader-stage");
+  const btnStartRide = $("btn-start-ride");
   const setProgress = (pct, label) => {
     if (loaderFill) loaderFill.style.width = `${pct}%`;
     if (loaderPct) loaderPct.textContent = `${pct}%`;
@@ -112,6 +113,7 @@
   let t = 0;
   let camMode = 0;
   const camModes = ["Cinematic", "Chase", "Side", "Hero"];
+  let heroAutoSwitched = false;
   let wireframeOn = false;
   let wasCheer = false;
   let hornFired = false;
@@ -194,6 +196,17 @@
     engineStopFired = false;
     standClunkFired = false;
     sleighGreetFired = false;
+    if (norm >= 0.98) {
+      heroAutoSwitched = true;
+      camMode = 3;
+      if (camLabel) camLabel.textContent = "Cam: Hero";
+    } else {
+      heroAutoSwitched = false;
+      if (camMode === 3) {
+        camMode = 0;
+        if (camLabel) camLabel.textContent = "Cam: Cinematic";
+      }
+    }
     prevBikePos = null;
     smoothSteer = 0;
     if (norm <= 0.01) {
@@ -224,11 +237,15 @@
     lastShot = -1;
   }
 
+  let hasSeekParam = false;
   try {
     const sp = new URLSearchParams(window.location.search);
     if (sp.has("seek")) {
       const val = parseFloat(sp.get("seek"));
-      if (!Number.isNaN(val)) seekToNormalized(Math.max(0, Math.min(1, val)));
+      if (!Number.isNaN(val)) {
+        hasSeekParam = true;
+        seekToNormalized(Math.max(0, Math.min(1, val)));
+      }
     }
   } catch (_) {}
 
@@ -345,6 +362,9 @@
       return [2, rel(-8.5, 2.8, 1.5), santaPos.clone().add(V(0, 2.0, 0))];
     }
     if (camMode === 3) {
+      if (phaseName === "home" || phaseName === "hero") {
+        return [24, world.houseGroup.localToWorld(V(0.65, 2.55, 9.7)), world.houseGroup.localToWorld(V(0.0, 2.35, 3.85))];
+      }
       const hPos = sb.head.getWorldPosition(V(0, 0, 0));
       const hDir = sb.head.getWorldDirection(V(0, 0, 0));
       return [3, hPos.clone().addScaledVector(hDir, 4.2).add(V(0, 0.25, 0)), hPos.add(V(0, -0.35, 0))];
@@ -685,9 +705,41 @@
   let trackIdx = 0;
   let lastTrackPos = null;
 
-  // Finish loading screen smoothly at 100%
-  setProgress(100, "Ready! Starting North Pole Express...");
-  await yieldFrame();
+  // Finish loading screen cleanly at 100%; if browser paused autoplay, prompt single click on Start Ride to enable sound from 00:00
+  setProgress(100, "Ready! North Pole Express loaded.");
+  if (audio.isPendingUnlock() && btnStartRide && loaderOverlay) {
+    if (loaderStage) loaderStage.textContent = "Ready — click Start to ride with sound!";
+    btnStartRide.classList.remove("hidden");
+    await new Promise((resolve) => {
+      let done = false;
+      const launch = (e) => {
+        if (done) return;
+        done = true;
+        if (e) e.stopPropagation();
+        audio.unlockNow();
+        syncAudioBtn();
+        audio.onStateChange = syncAudioBtn;
+        window.removeEventListener("keydown", onKey);
+        resolve();
+      };
+      const onKey = (e) => {
+        if (e.key === "Enter" || e.key === " ") launch(e);
+      };
+      audio.onStateChange = () => {
+        syncAudioBtn();
+        if (!audio.isPendingUnlock()) launch();
+      };
+      btnStartRide.addEventListener("click", launch, { once: true });
+      loaderOverlay.addEventListener("click", launch, { once: true });
+      window.addEventListener("keydown", onKey);
+    });
+  } else {
+    await yieldFrame();
+  }
+  if (!hasSeekParam) {
+    jt = 0;
+    lastU = 0;
+  }
   if (loaderOverlay) loaderOverlay.classList.add("done");
 
   const clock = new T.Clock();
@@ -987,6 +1039,11 @@
     } else {
       phaseName = "hero";
       santaPoseMode = "walk";
+      if (!heroAutoSwitched) {
+        heroAutoSwitched = true;
+        camMode = 3;
+        if (camLabel) camLabel.textContent = "Cam: Hero";
+      }
       setParkedBullet(0.16, 1, -0.34);
       sb.santa.position.copy(porchTopPos);
       const homeYaw = Math.atan2(houseFacingPos.x - porchTopPos.x, houseFacingPos.z - porchTopPos.z);
@@ -1101,7 +1158,7 @@
       cp.sub(ct).multiplyScalar(1.36).add(ct);
     }
     const camLerp = 1 - Math.exp(-dt * (shotId !== lastShot ? 2.4 : 5.2));
-    const snap = lastShot < 0 || shotId === 12 || shotId === 14 || shotId === 3;
+    const snap = lastShot < 0 || shotId === 12 || shotId === 14 || shotId === 3 || shotId === 24;
     camP.lerp(cp, snap ? 1 : camLerp);
     camT.lerp(ct, snap ? 1 : camLerp);
     if ((Math.abs(shotId - lastShot) > 0 && camP.distanceTo(cp) < 1.5) || lastShot < 0) lastShot = shotId;
